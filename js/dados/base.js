@@ -36,6 +36,10 @@ export const estado = () => pedir('estado');
 export const criar = (senha) => pedir('criar', { senha });
 export const abrir = (senha) => pedir('abrir', { senha });
 export const fechar = () => pedir('fechar');
+export const pessoas = () => pedir('pessoas');
+export const entrar = (id, pin) => pedir('entrar', { id, pin });
+export const bloquear = () => pedir('bloquear');
+export const inspecionar = (bytes, senha) => pedir('inspecionar', { bytes, senha });
 export const consultar = (sql, valores) => pedir('consultar', { sql, valores });
 export const situacao = () => pedir('situacao');
 export const exportar = () => pedir('exportar');
@@ -43,10 +47,16 @@ export const registarBackup = (dados) => pedir('registarBackup', dados);
 export const restaurar = (bytes, senha) => pedir('restaurar', { bytes, senha });
 export const verificar = () => pedir('verificar');
 
-export async function alterar(...instrucoes) {
-  await pedir('alterar', { instrucoes });
+async function mudar(comando, dados) {
+  const resultado = await pedir(comando, dados);
   for (const f of ouvintes) f();
+  return resultado;
 }
+
+export const alterar = (...instrucoes) => mudar('alterar', { instrucoes });
+export const criarPrimeiraPessoa = (nome, pin) => mudar('criarPrimeiraPessoa', { nome, pin });
+export const recuperarPin = (id, senha, pin) => mudar('recuperarPin', { id, senha, pin });
+export const guardarPessoa = (dados) => mudar('guardarPessoa', dados);
 
 /** Chama a função sempre que os dados mudam. */
 export const aoAlterar = (f) => ouvintes.add(f);

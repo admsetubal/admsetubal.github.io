@@ -62,7 +62,8 @@ form { display: grid; gap: 1.125rem; }
 .menu button { border: 0; color: #fff; font-weight: 400; text-align: left; padding-inline: .75rem; white-space: nowrap; }
 .menu button:hover:not(:disabled) { background: var(--pano-escuro); }
 .menu button[aria-current], .menu button[aria-current]:hover:not(:disabled) { background: var(--folha); color: var(--pano); font-weight: 700; }
-.menu .sair { margin-top: auto; }
+.menu .quem { margin-top: auto; padding-top: 1.5rem; display: grid; }
+.menu .quem span { padding: 0 .75rem .25rem; font-weight: 700; overflow-wrap: anywhere; }
 .menu :focus-visible { outline-color: #fff; outline-offset: -3px; }
 main { overflow-y: auto; margin-left: 1.5rem; border-left: 3px solid var(--margem); padding: 2rem 2.5rem 3rem; }
 main > * { max-width: 46rem; }
@@ -96,8 +97,42 @@ dialog > * + * { margin-top: 1rem; }
   .estrutura { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .menu { flex-direction: row; padding: .5rem; overflow-x: auto; }
   .menu strong { display: none; }
-  .menu .sair { margin: 0; }
+  .menu .quem { margin: 0; padding: 0; display: flex; }
+  .menu .quem span { display: none; }
   main { margin-left: .75rem; padding: 1.5rem 1.25rem 3rem; }
 }
 
 dialog.nova-versao { position: fixed; inset: auto auto 1.25rem 1.25rem; margin: 0; padding: 1rem 1.25rem; z-index: 6; border: 1.5px solid var(--pano); max-width: 22rem; }
+
+/* Entrada com PIN */
+.zona { height: 100%; }
+.cortina { position: fixed; inset: 0; z-index: 4; background: var(--folha); overflow: auto; }
+.pin { max-width: 11rem; font-size: 1.5rem; letter-spacing: .35em; }
+.pessoas { border-top: 1px solid var(--pauta); }
+.pessoas button { width: 100%; border: 0; border-bottom: 1px solid var(--pauta); border-radius: 0; padding: .875rem .5rem; display: flex; justify-content: space-between; gap: 1rem; text-align: left; }
+.pessoas .leve { font-weight: 400; }
+
+/* Configurações */
+.partes { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.partes button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding-inline: 0; font-weight: 400; }
+.partes button:hover:not(:disabled) { background: none; border-color: var(--pauta); }
+.partes button[aria-current], .partes button[aria-current]:hover:not(:disabled) { border-color: var(--margem); font-weight: 700; }
+.lista li { align-items: center; }
+.lista .acoes { gap: .375rem; justify-content: flex-end; }
+.lista .desativado .nome { color: var(--tinta-leve); font-weight: 400; }
+.lista .em-edicao { grid-template-columns: 1fr; }
+.em-edicao .acoes { justify-content: flex-start; }
+button.pequeno { min-height: 2.25rem; padding: .25rem .625rem; font-size: .9375rem; font-weight: 400; border-color: #9db3ab; }
+.opcao { grid-column: 1 / -1; display: flex; gap: .625rem; align-items: flex-start; font-weight: 400; margin: 0; cursor: pointer; }
+.opcao input { width: 1.25rem; height: 1.25rem; min-height: 0; margin: .125rem 0 0; flex: none; accent-color: var(--pano); }
+.opcao .leve { display: block; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: .625rem; }
+legend { font-weight: 700; padding: 0; margin-bottom: .375rem; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .375rem 1.25rem; margin-bottom: 0; }
+dt { color: var(--tinta-leve); }
+dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .lista li { grid-template-columns: 1fr; }
+  .lista .acoes { justify-content: flex-start; }
+}

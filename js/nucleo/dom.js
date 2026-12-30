@@ -21,11 +21,12 @@ export function avisar(texto, mau = false) {
 }
 
 /** Mostra uma pergunta e devolve o valor do botão escolhido ('' se for fechada). */
-export function perguntar({ titulo, texto, opcoes }) {
+export function perguntar({ titulo, texto, detalhes, opcoes }) {
   return new Promise((resolver) => {
     const caixa = el('dialog', { 'aria-labelledby': 'dlg-titulo' },
       el('h2', { id: 'dlg-titulo' }, titulo),
       el('p', {}, texto),
+      detalhes && el('dl', {}, detalhes.map(([nome, valor]) => [el('dt', {}, nome), el('dd', {}, String(valor))]).flat()),
       el('div', { class: 'acoes' }, opcoes.map((o) => el('button', {
         type: 'button',
         class: o.principal ? 'principal' : null,

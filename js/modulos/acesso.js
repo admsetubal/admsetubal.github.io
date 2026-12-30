@@ -1,14 +1,15 @@
 import * as base from '../dados/base.js';
 import * as pasta from '../dados/pasta_backup.js';
 import { el } from '../nucleo/dom.js';
+import { confirmarBackup } from './resumo_backup.js';
 
 const MINIMO = 12;
 
-const capa = (...conteudo) => el('div', { class: 'capa' },
+export const capa = (...conteudo) => el('div', { class: 'capa' },
   el('div', { class: 'capa-pano' }, el('h1', {}, 'Gestão da Igreja')),
   el('div', { class: 'capa-folha' }, el('div', {}, conteudo)));
 
-const campoSenha = (id, nome, novo) => el('div', {},
+export const campoSenha = (id, nome, novo) => el('div', {},
   el('label', { for: id }, nome),
   el('input', { id, type: 'password', required: true, autocomplete: novo ? 'new-password' : 'current-password' }));
 
@@ -77,7 +78,9 @@ export function ecraPrimeiraVez(aoEntrar) {
     ], 'Recuperar dados', async (f) => {
       const [ficheiro] = f.ficheiro.files;
       if (!ficheiro) throw new Error('Escolha o ficheiro de backup.');
-      await base.restaurar(new Uint8Array(await ficheiro.arrayBuffer()), f.senha.value);
+      const bytes = new Uint8Array(await ficheiro.arrayBuffer());
+      if (!(await confirmarBackup(ficheiro, bytes, f.senha.value, 'Recuperar estes dados?'))) return;
+      await base.restaurar(bytes, f.senha.value);
       await aoEntrar();
     }),
     el('button', { type: 'button', class: 'ligacao', onclick: mostrarCriar }, 'Criar uma base nova')));

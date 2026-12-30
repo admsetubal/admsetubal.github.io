@@ -6,7 +6,9 @@ import { ecraBackup } from './modulos/backup.js';
 import * as servico from './modulos/backup_servico.js';
 import { ecraConfiguracoes } from './modulos/configuracoes.js';
 import { ecraInicio } from './modulos/inicio.js';
+import { ecraPin, ecraPrimeiraPessoa } from './modulos/entrada_pin.js';
 import { avisar, el, perguntar } from './nucleo/dom.js';
+import * as sessao from './nucleo/sessao.js';
 
 const raiz = document.getElementById('app');
 const mostrar = (...nos) => raiz.replaceChildren(...nos);
@@ -18,25 +20,47 @@ const SECCOES = {
   cadastro: { nome: 'Cadastro', ecra: emBreve('Cadastro', 'Os membros e visitantes chegam na etapa 3.') },
   consultas: { nome: 'Consultas', ecra: emBreve('Consultas', 'Os aniversariantes e os filtros chegam na etapa 6.') },
   agenda: { nome: 'Agenda', ecra: emBreve('Agenda', 'O calendário chega na etapa 7.') },
-  documentos: { nome: 'Documentos', ecra: emBreve('Documentos', 'As cartas e a carteirinha chegam na etapa 8.') },
-  backup: { nome: 'Backup', ecra: (ir) => ecraBackup(ir, entrar) },
-  configuracoes: { nome: 'Configurações', ecra: (ir) => ecraConfiguracoes(ir, atualizarNome) },
+  documentos: { nome: 'Documentos', gestao: true, ecra: emBreve('Documentos', 'As cartas e a carteirinha chegam na etapa 8.') },
+  backup: { nome: 'Backup', gestao: true, ecra: (ir) => ecraBackup(ir, identificar) },
+  configuracoes: {
+    nome: 'Configurações',
+    gestao: true,
+    ecra: (ir) => ecraConfiguracoes(ir, { aoGuardarIgreja: atualizarNome, aoMudarSessao: desenharMenu }),
+  },
 };
 
+const PARADA = 10 * 60_000;
+
 let atual = null;
-let nomeIgreja;
 let folha;
+let menu;
 let pedido = 0;
+let cortina = null;
+let ultimoUso = Date.now();
 
 async function atualizarNome() {
-  nomeIgreja.textContent = (await obterIgreja())?.nome ?? 'Gestão da Igreja';
+  menu.querySelector('strong').textContent = (await obterIgreja())?.nome ?? 'Gestão da Igreja';
+}
+
+function desenharMenu() {
+  const visiveis = Object.entries(SECCOES).filter(([, s]) => !s.gestao || sessao.podeGerir());
+  const nome = menu.querySelector('strong') ?? el('strong');
+  menu.replaceChildren(nome,
+    ...visiveis.map(([chave, s]) => el('button', {
+      type: 'button', 'data-seccao': chave, 'aria-current': chave === atual ? 'page' : null, onclick: () => irPara(chave),
+    }, s.nome)),
+    el('div', { class: 'quem' },
+      el('span', {}, sessao.atual().nome),
+      el('button', { type: 'button', onclick: () => bloquear(true) }, 'Trocar de pessoa'),
+      el('button', { type: 'button', onclick: sair }, 'Sair')));
+  if (atual && SECCOES[atual].gestao && !sessao.podeGerir()) irPara('inicio');
 }
 
 async function irPara(chave) {
   const este = ++pedido;
   const mudou = atual !== chave;
   atual = chave;
-  for (const b of raiz.querySelectorAll('.menu [data-seccao]')) {
+  for (const b of menu.querySelectorAll('[data-seccao]')) {
     if (b.dataset.seccao === chave) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
@@ -46,8 +70,40 @@ async function irPara(chave) {
     folha.replaceChildren(...nos.filter(Boolean));
     if (mudou) folha.scrollTop = 0;
   } catch (e) {
-    avisar(e.message, true);
+    if (e.codigo !== 'sessao') avisar(e.message, true);
   }
+}
+
+/** Tapa o ecrã até alguém escrever o PIN. O trabalho por acabar fica à espera. */
+async function bloquear(trocar = false) {
+  if (cortina || !sessao.atual()) return;
+  const anterior = sessao.atual();
+  cortina = el('div', { class: 'cortina' });
+  document.body.append(cortina);
+  avisar('');
+  raiz.inert = true;
+  for (const d of document.querySelectorAll('dialog[open]:not(.nova-versao)')) d.close('');
+  try {
+    await base.bloquear();
+    cortina.append(await ecraPin(async (pessoa) => {
+      abrirCortina();
+      if (pessoa.id === anterior.id) {
+        sessao.definir(pessoa);
+        if (atual === 'inicio') await irPara('inicio');
+      } else {
+        await entrar(pessoa);
+      }
+    }, { sugerida: trocar ? null : anterior.id, aoSair: sair }));
+  } catch (e) {
+    cortina.append(ecraBloqueado('Não foi possível bloquear a app', e.message));
+  }
+}
+
+function abrirCortina() {
+  cortina?.remove();
+  cortina = null;
+  raiz.inert = false;
+  ultimoUso = Date.now();
 }
 
 async function sair() {
@@ -72,30 +128,46 @@ async function sair() {
   }
   servico.parar();
   await base.fechar();
+  sessao.definir(null);
+  abrirCortina();
   atual = null;
-  mostrar(ecraAbrir(entrar));
+  mostrar(ecraAbrir(identificar));
 }
 
-async function entrar() {
-  nomeIgreja = el('strong');
-  folha = el('main', { tabindex: '-1' });
-  mostrar(el('div', { class: 'estrutura' },
-    el('nav', { class: 'menu', 'aria-label': 'Secções' },
-      nomeIgreja,
-      Object.entries(SECCOES).map(([chave, s]) => el('button', {
-        type: 'button', 'data-seccao': chave, onclick: () => irPara(chave),
-      }, s.nome)),
-      el('button', { type: 'button', class: 'sair', onclick: sair }, 'Sair')),
-    folha));
+/** A base já está aberta: falta saber quem é a pessoa. */
+async function identificar() {
+  sessao.definir(null);
+  atual = null;
   await servico.iniciar();
+  const pessoas = await base.pessoas();
+  mostrar(pessoas.length ? await ecraPin(entrar, { aoSair: sair }) : ecraPrimeiraPessoa(entrar));
+}
+
+async function entrar(pessoa) {
+  sessao.definir(pessoa);
+  ultimoUso = Date.now();
+  atual = null;
+  menu = el('nav', { class: 'menu', 'aria-label': 'Secções' });
+  folha = el('main', { tabindex: '-1' });
+  desenharMenu();
+  mostrar(el('div', { class: 'estrutura' }, menu, folha));
   await atualizarNome();
-  navigator.storage.persist().then(() => { if (atual === 'inicio') irPara('inicio'); });
+  navigator.storage.persist().then(() => { if (atual === 'inicio' && !cortina) irPara('inicio'); });
   await irPara('inicio');
 }
 
+for (const evento of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
+  window.addEventListener(evento, () => {
+    // Se o computador acordou depois da pausa, o primeiro toque não a pode apagar.
+    if (Date.now() - ultimoUso < PARADA) ultimoUso = Date.now();
+    else bloquear();
+  }, { passive: true, capture: true });
+}
+setInterval(() => { if (Date.now() - ultimoUso >= PARADA) bloquear(); }, 5000);
+
 servico.aoMudar((erro) => {
   if (erro) avisar(`O backup automático falhou. ${erro.message}`, true);
-  if (atual === 'inicio') irPara('inicio');
+  if (atual === 'inicio' && !cortina) irPara('inicio');
 });
 
 window.addEventListener('beforeunload', (ev) => {
@@ -148,7 +220,7 @@ async function arrancar() {
   base.iniciar();
   await pasta.carregar();
   const { existe } = await base.estado();
-  mostrar(existe ? ecraAbrir(entrar) : ecraPrimeiraVez(entrar));
+  mostrar(existe ? ecraAbrir(identificar) : ecraPrimeiraVez(identificar));
 }
 
 arrancar().catch((e) => {

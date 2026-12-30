@@ -1,5 +1,5 @@
 /* Guarda os ficheiros da app para ela abrir sem internet. Não toca nos dados. */
-const VERSAO = '5a5468accb73';
+const VERSAO = '53f344d6a07c';
 const FICHEIROS = [
   "./",
   "css/estilo.css",
@@ -12,18 +12,25 @@ const FICHEIROS = [
   "js/dados/base.js",
   "js/dados/pasta_backup.js",
   "js/dados/repositorio_igreja.js",
+  "js/dados/repositorio_listas.js",
   "js/dados/trabalhador.js",
   "js/modulos/acesso.js",
   "js/modulos/backup.js",
   "js/modulos/backup_servico.js",
   "js/modulos/configuracoes.js",
+  "js/modulos/entrada_pin.js",
   "js/modulos/inicio.js",
+  "js/modulos/listas.js",
+  "js/modulos/pessoas.js",
+  "js/modulos/resumo_backup.js",
   "js/nucleo/datas.js",
   "js/nucleo/dom.js",
+  "js/nucleo/sessao.js",
   "lib/sqlite3mc/sqlite3.js",
   "lib/sqlite3mc/sqlite3.wasm",
   "manifest.webmanifest",
   "sql/base_v1.sql",
+  "sql/base_v2.sql",
   "sql/local_v1.sql"
 ];
 

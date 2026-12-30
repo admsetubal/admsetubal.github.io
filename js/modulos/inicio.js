@@ -2,6 +2,7 @@ import * as base from '../dados/base.js';
 import * as pasta from '../dados/pasta_backup.js';
 import { obterIgreja } from '../dados/repositorio_igreja.js';
 import { el } from '../nucleo/dom.js';
+import { podeGerir } from '../nucleo/sessao.js';
 
 const linha = (nome, estado, bom, explicacao) => el('li', {},
   el('span', { class: 'nome' }, nome),
@@ -14,7 +15,7 @@ export async function ecraInicio(irPara) {
   ]);
   return [
     el('h1', {}, igreja?.nome ?? 'Início'),
-    !igreja && el('div', { class: 'faixa' },
+    !igreja && podeGerir() && el('div', { class: 'faixa' },
       el('span', {}, 'Comece por escrever os dados da igreja.'),
       el('button', { onclick: () => irPara('configuracoes') }, 'Preencher dados')),
     el('section', {},
@@ -30,6 +31,6 @@ export async function ecraInicio(irPara) {
             : semBackup ? 'Há alterações novas. O backup é feito 30 segundos depois da última.'
               : `Todas as alterações estão guardadas em “${pasta.nome()}”.`),
         linha('Google Drive', 'Ainda não disponível', false, 'Chega na etapa da sincronização.')),
-      el('div', { class: 'acoes' }, el('button', { onclick: () => irPara('backup') }, 'Ver backups'))),
+      podeGerir() && el('div', { class: 'acoes' }, el('button', { onclick: () => irPara('backup') }, 'Ver backups'))),
   ];
 }

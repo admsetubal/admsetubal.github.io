@@ -1,9 +1,10 @@
 import * as base from '../dados/base.js';
 import * as pasta from '../dados/pasta_backup.js';
 import { dataHora } from '../nucleo/datas.js';
-import { avisar, el, perguntar } from '../nucleo/dom.js';
+import { avisar, el } from '../nucleo/dom.js';
 import { formulario } from './acesso.js';
 import * as servico from './backup_servico.js';
+import { confirmarBackup } from './resumo_backup.js';
 
 const TIPOS = {
   manual: 'Feito à mão', automatico: 'Automático', ao_sair: 'Ao sair',
@@ -69,7 +70,7 @@ export async function ecraBackup(irPara, aoRestaurar) {
     el('section', {}, el('h2', {}, 'Backup automático'), seccaoPasta),
     el('section', {},
       el('h2', {}, 'Restaurar um backup'),
-      el('p', {}, 'Os dados atuais são substituídos pelos do ficheiro. Antes disso, a app guarda uma cópia do que tem agora.'),
+      el('p', {}, 'Os dados atuais são substituídos pelos do ficheiro, incluindo as pessoas e os PIN. Antes disso, a app mostra o que ele contém e guarda uma cópia do que tem agora.'),
       formulario([
         el('div', {}, el('label', { for: 'ficheiro' }, 'Ficheiro de backup'),
           el('input', { id: 'ficheiro', type: 'file', accept: '.db' })),
@@ -78,13 +79,8 @@ export async function ecraBackup(irPara, aoRestaurar) {
       ], 'Restaurar backup', async (f) => {
         const [ficheiro] = f.ficheiro.files;
         if (!ficheiro) throw new Error('Escolha o ficheiro de backup.');
-        const resposta = await perguntar({
-          titulo: 'Substituir os dados atuais?',
-          texto: `Vão ser usados os dados de “${ficheiro.name}”.`,
-          opcoes: [{ nome: 'Restaurar backup', valor: 'sim', principal: true }, { nome: 'Cancelar', valor: '' }],
-        });
-        if (resposta !== 'sim') return;
         const bytes = new Uint8Array(await ficheiro.arrayBuffer());
+        if (!(await confirmarBackup(ficheiro, bytes, f.senha.value, 'Substituir os dados atuais?'))) return;
         await servico.fazer('antes_de_restaurar');
         await base.restaurar(bytes, f.senha.value);
         await servico.iniciar();

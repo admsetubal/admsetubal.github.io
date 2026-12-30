@@ -8,7 +8,10 @@ import iniciarSqlite from '../../lib/sqlite3mc/sqlite3.js';
 
 const LOCAL = '/aparelho.db';
 const BASES = ['/igreja-a.db', '/igreja-b.db'];
-const ESQUEMA = 1;
+const ESQUEMA = 2;
+const PERFIS = ['admin', 'lideranca'];
+const MAX_TENTATIVAS = 5;
+const PAUSA = 30_000;
 
 let sqlite;
 let pool;
@@ -16,6 +19,9 @@ let vfs;
 let local = null;
 let base = null;
 let senhaAtual = null;
+let sessao = null;
+let falhas = 0;
+let livreEm = 0;
 
 class ErroApp extends Error {
   constructor(codigo, texto) { super(texto); this.codigo = codigo; }
@@ -63,7 +69,7 @@ function limpar() {
 function fechar() {
   base?.close();
   local?.close();
-  base = local = senhaAtual = null;
+  base = local = senhaAtual = sessao = null;
 }
 
 async function criarLocal(senha) {
@@ -76,6 +82,19 @@ async function criarLocal(senha) {
       bind: [crypto.randomUUID()],
     });
   });
+}
+
+/** Leva uma base antiga até à versão atual. Ou muda tudo, ou não muda nada. */
+async function migrar(db) {
+  const versao = db.selectValue('PRAGMA user_version');
+  if (versao > ESQUEMA) {
+    throw new ErroApp('versao', 'Estes dados são de uma versão mais recente da app. Atualize a app primeiro.');
+  }
+  const passos = [];
+  for (let v = versao + 1; v <= ESQUEMA; v++) passos.push(await lerSql(`base_v${v}.sql`));
+  if (!passos.length) return false;
+  db.transaction(() => { for (const sql of passos) db.exec(sql); });
+  return true;
 }
 
 function ativar(ficheiro) {
@@ -141,6 +160,61 @@ function copiarPara(origem, ficheiro, senha) {
 
 const exigirBase = () => { if (!base) throw new ErroApp('fechada', 'A base está fechada.'); };
 
+function exigirSessao() {
+  exigirBase();
+  if (!sessao) throw new ErroApp('sessao', 'Entre com o seu PIN para continuar.');
+}
+
+function exigirGestao() {
+  exigirSessao();
+  if (sessao.perfil !== 'admin') throw new ErroApp('permissao', 'Só o Secretário pode fazer esta alteração.');
+}
+
+const marcarAlteracao = () => local.exec(
+  'UPDATE dispositivo SET alteracoes_sem_backup = 1, alteracoes_por_publicar = 1 WHERE id = 1');
+
+const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+async function resumirPin(pin, sal) {
+  const codificar = new TextEncoder();
+  const chave = await crypto.subtle.importKey('raw', codificar.encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: codificar.encode(sal), iterations: 310_000 }, chave, 256);
+  return hex(new Uint8Array(bits));
+}
+
+function validarPin(pin) {
+  if (!/^\d{6}$/.test(pin)) throw new ErroApp('pin', 'O PIN tem de ter 6 números.');
+  if (/^(\d)\1{5}$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) {
+    throw new ErroApp('pin', 'Este PIN é fácil de adivinhar. Escolha outro.');
+  }
+}
+
+async function novoPin(pin) {
+  validarPin(pin);
+  const sal = hex(crypto.getRandomValues(new Uint8Array(16)));
+  return { sal, resumo: await resumirPin(pin, sal) };
+}
+
+function travarTentativas() {
+  const falta = Math.ceil((livreEm - Date.now()) / 1000);
+  if (falta > 0) throw new ErroApp('espera', `Demasiadas tentativas. Espere ${falta} segundos.`);
+}
+
+function contarFalha() {
+  if (++falhas >= MAX_TENTATIVAS) { falhas = 0; livreEm = Date.now() + PAUSA; }
+}
+
+const haPessoas = () => base.selectValue('SELECT count(*) FROM utilizadores') > 0;
+
+function iniciarSessao({ id, nome, perfil }) {
+  falhas = 0;
+  sessao = { id, nome, perfil };
+  return sessao;
+}
+
+const semAcento = (t) => t.normalize('NFC').toLocaleLowerCase('pt-PT');
+
 const comandos = {
   estado: () => ({ existe: existe(), aberta: !!base }),
 
@@ -152,12 +226,13 @@ const comandos = {
       const sql = await lerSql('base_v1.sql');
       base = abrirFicheiro(BASES[0], senha);
       base.transaction(() => base.exec(sql));
+      await migrar(base);
       ativar(BASES[0]);
       senhaAtual = senha;
     } catch (e) { limpar(); throw e; }
   },
 
-  abrir({ senha }) {
+  async abrir({ senha }) {
     fechar();
     try {
       local = abrirFicheiro(LOCAL, senha);
@@ -168,21 +243,125 @@ const comandos = {
         throw new ErroApp('incompleta', 'A criação da base não chegou ao fim. Comece de novo.');
       }
       base = abrirFicheiro(ativa, senha);
+      if (await migrar(base)) marcarAlteracao();
       senhaAtual = senha;
     } catch (e) { fechar(); throw e; }
   },
 
   fechar: () => fechar(),
 
-  consultar({ sql, valores }) {
+  /** Nomes para o ecrã de entrada. Não precisa de PIN, só da base aberta. */
+  pessoas() {
     exigirBase();
-    return base.selectObjects(sql, valores);
+    return base.selectObjects(
+      'SELECT id, nome, perfil FROM utilizadores WHERE ativo = 1 ORDER BY perfil, nome COLLATE NOCASE');
+  },
+
+  async criarPrimeiraPessoa({ nome, pin }) {
+    exigirBase();
+    if (haPessoas()) throw new ErroApp('existe', 'Já existe um Secretário.');
+    if (!nome.trim()) throw new ErroApp('nome', 'Escreva o seu nome.');
+    const { sal, resumo } = await novoPin(pin);
+    const pessoa = { id: crypto.randomUUID(), nome: nome.trim(), perfil: 'admin' };
+    marcarAlteracao();
+    base.exec({
+      sql: 'INSERT INTO utilizadores(id, nome, perfil, pin_hash, pin_sal) VALUES (?, ?, ?, ?, ?)',
+      bind: [pessoa.id, pessoa.nome, pessoa.perfil, resumo, sal],
+    });
+    return iniciarSessao(pessoa);
+  },
+
+  async entrar({ id, pin }) {
+    exigirBase();
+    travarTentativas();
+    const [pessoa] = base.selectObjects('SELECT * FROM utilizadores WHERE id = ? AND ativo = 1', [id]);
+    if (!pessoa || (await resumirPin(pin, pessoa.pin_sal)) !== pessoa.pin_hash) {
+      contarFalha();
+      throw new ErroApp('pin', 'PIN errado.');
+    }
+    return iniciarSessao(pessoa);
+  },
+
+  bloquear() { sessao = null; },
+
+  /** O Secretário que esqueceu o PIN prova quem é com a palavra-passe da base. */
+  async recuperarPin({ id, senha, pin }) {
+    exigirBase();
+    travarTentativas();
+    if (senha !== senhaAtual) { contarFalha(); throw new ErroApp('senha', 'Palavra-passe errada.'); }
+    const [pessoa] = base.selectObjects(
+      "SELECT id, nome, perfil FROM utilizadores WHERE id = ? AND ativo = 1 AND perfil = 'admin'", [id]);
+    if (!pessoa) throw new ErroApp('permissao', 'Peça um PIN novo ao Secretário.');
+    const { sal, resumo } = await novoPin(pin);
+    marcarAlteracao();
+    base.exec({ sql: 'UPDATE utilizadores SET pin_hash = ?, pin_sal = ? WHERE id = ?', bind: [resumo, sal, id] });
+    return iniciarSessao(pessoa);
+  },
+
+  async guardarPessoa({ id, nome, perfil, ativo, pin }) {
+    exigirGestao();
+    const limpo = nome.trim();
+    if (!limpo) throw new ErroApp('nome', 'Escreva o nome da pessoa.');
+    if (!PERFIS.includes(perfil)) throw new ErroApp('perfil', 'Escolha o perfil.');
+    if (base.selectObjects('SELECT id, nome FROM utilizadores')
+      .some((p) => p.id !== id && semAcento(p.nome) === semAcento(limpo))) {
+      throw new ErroApp('nome', 'Já existe uma pessoa com este nome.');
+    }
+    const novo = pin || !id ? await novoPin(pin ?? '') : null;
+    marcarAlteracao();
+    base.transaction(() => {
+      if (id) {
+        base.exec({
+          sql: 'UPDATE utilizadores SET nome = ?, perfil = ?, ativo = ? WHERE id = ?',
+          bind: [limpo, perfil, ativo ? 1 : 0, id],
+        });
+        if (novo) {
+          base.exec({ sql: 'UPDATE utilizadores SET pin_hash = ?, pin_sal = ? WHERE id = ?', bind: [novo.resumo, novo.sal, id] });
+        }
+      } else {
+        base.exec({
+          sql: 'INSERT INTO utilizadores(id, nome, perfil, pin_hash, pin_sal) VALUES (?, ?, ?, ?, ?)',
+          bind: [crypto.randomUUID(), limpo, perfil, novo.resumo, novo.sal],
+        });
+      }
+      if (!base.selectValue("SELECT count(*) FROM utilizadores WHERE perfil = 'admin' AND ativo = 1")) {
+        throw new ErroApp('perfil', 'Tem de haver sempre um Secretário ativo.');
+      }
+    });
+    if (id === sessao.id) sessao = { id, nome: limpo, perfil };
+    return sessao;
+  },
+
+  /** Diz o que está dentro de um backup, sem mexer nos dados atuais. */
+  inspecionar({ bytes, senha }) {
+    const { db, ficheiro } = abrirBackup(bytes, senha);
+    try {
+      return {
+        igreja: db.selectValue('SELECT nome FROM igreja WHERE id = 1') ?? null,
+        membros: db.selectValue('SELECT count(*) FROM membros'),
+        visitantes: db.selectValue('SELECT count(*) FROM visitantes'),
+        pessoas: db.selectValue('SELECT count(*) FROM utilizadores'),
+      };
+    } finally {
+      db.close();
+      apagarTemporario(ficheiro);
+    }
+  },
+
+  consultar({ sql, valores }) {
+    exigirSessao();
+    base.exec('PRAGMA query_only = 1');
+    try {
+      return base.selectObjects(sql, valores);
+    } finally {
+      base.exec('PRAGMA query_only = 0');
+    }
   },
 
   /** Executa várias instruções como um todo: ou entram todas, ou nenhuma. */
   alterar({ instrucoes }) {
-    exigirBase();
-    local.exec('UPDATE dispositivo SET alteracoes_sem_backup = 1, alteracoes_por_publicar = 1 WHERE id = 1');
+    exigirGestao();
+    marcarAlteracao();
     base.transaction(() => {
       for (const { sql, valores } of instrucoes) base.exec({ sql, bind: valores });
     });
@@ -224,6 +403,7 @@ const comandos = {
    */
   async restaurar({ bytes, senha }) {
     const primeiraVez = !base;
+    if (!primeiraVez) exigirGestao();
     if (primeiraVez && existe()) throw new ErroApp('fechada', 'Abra primeiro a base deste computador.');
     const origem = abrirBackup(bytes, senha);
     try {
@@ -235,12 +415,15 @@ const comandos = {
       const ativa = local.selectValue('SELECT base_ativa FROM dispositivo WHERE id = 1');
       const destino = ativa === BASES[0] ? BASES[1] : BASES[0];
       const nova = copiarPara(origem.db, destino, senhaAtual);
+      let migrada;
+      try { migrada = await migrar(nova); } catch (e) { nova.close(); throw e; }
       base?.close();
       base = nova;
+      sessao = null;
       local.exec({
-        sql: `UPDATE dispositivo SET base_ativa = ?, alteracoes_sem_backup = 0,
+        sql: `UPDATE dispositivo SET base_ativa = ?, alteracoes_sem_backup = ?,
               alteracoes_por_publicar = 1 WHERE id = 1`,
-        bind: [destino],
+        bind: [destino, migrada ? 1 : 0],
       });
       if (ativa) pool.unlink(ativa);
     } catch (e) {

@@ -8,7 +8,7 @@ import iniciarSqlite from '../../lib/sqlite3mc/sqlite3.js';
 
 const LOCAL = '/aparelho.db';
 const BASES = ['/igreja-a.db', '/igreja-b.db'];
-const ESQUEMA = 2;
+const ESQUEMA = 3;
 const PERFIS = ['admin', 'lideranca'];
 const MAX_TENTATIVAS = 5;
 const PAUSA = 30_000;

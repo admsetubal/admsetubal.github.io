@@ -4,10 +4,12 @@ import { obterIgreja } from './dados/repositorio_igreja.js';
 import { ecraAbrir, ecraBloqueado, ecraPrimeiraVez } from './modulos/acesso.js';
 import { ecraBackup } from './modulos/backup.js';
 import * as servico from './modulos/backup_servico.js';
+import { ecraCadastro } from './modulos/cadastro.js';
 import { ecraConfiguracoes } from './modulos/configuracoes.js';
 import { ecraInicio } from './modulos/inicio.js';
 import { ecraPin, ecraPrimeiraPessoa } from './modulos/entrada_pin.js';
 import { avisar, el, perguntar } from './nucleo/dom.js';
+import { haRascunho, largar, podeSair } from './nucleo/rascunho.js';
 import * as sessao from './nucleo/sessao.js';
 
 const raiz = document.getElementById('app');
@@ -17,7 +19,7 @@ const emBreve = (titulo, texto) => () => [el('h1', {}, titulo), el('p', {}, text
 
 const SECCOES = {
   inicio: { nome: 'Início', ecra: ecraInicio },
-  cadastro: { nome: 'Cadastro', ecra: emBreve('Cadastro', 'Os membros e visitantes chegam na etapa 3.') },
+  cadastro: { nome: 'Cadastro', ecra: ecraCadastro },
   consultas: { nome: 'Consultas', ecra: emBreve('Consultas', 'Os aniversariantes e os filtros chegam na etapa 6.') },
   agenda: { nome: 'Agenda', ecra: emBreve('Agenda', 'O calendário chega na etapa 7.') },
   documentos: { nome: 'Documentos', gestao: true, ecra: emBreve('Documentos', 'As cartas e a carteirinha chegam na etapa 8.') },
@@ -47,11 +49,11 @@ function desenharMenu() {
   const nome = menu.querySelector('strong') ?? el('strong');
   menu.replaceChildren(nome,
     ...visiveis.map(([chave, s]) => el('button', {
-      type: 'button', 'data-seccao': chave, 'aria-current': chave === atual ? 'page' : null, onclick: () => irPara(chave),
+      type: 'button', 'data-seccao': chave, 'aria-current': chave === atual ? 'page' : null, onclick: async () => { if (await podeSair()) irPara(chave); },
     }, s.nome)),
     el('div', { class: 'quem' },
       el('span', {}, sessao.atual().nome),
-      el('button', { type: 'button', onclick: () => bloquear(true) }, 'Trocar de pessoa'),
+      el('button', { type: 'button', onclick: async () => { if (await podeSair()) bloquear(true); } }, 'Trocar de pessoa'),
       el('button', { type: 'button', onclick: sair }, 'Sair')));
   if (atual && SECCOES[atual].gestao && !sessao.podeGerir()) irPara('inicio');
 }
@@ -107,6 +109,7 @@ function abrirCortina() {
 }
 
 async function sair() {
+  if (!(await podeSair())) return;
   let escolha = 'sem';
   if (servico.haPorGuardar()) {
     escolha = await perguntar({
@@ -144,6 +147,7 @@ async function identificar() {
 }
 
 async function entrar(pessoa) {
+  largar();
   sessao.definir(pessoa);
   ultimoUso = Date.now();
   atual = null;
@@ -171,7 +175,7 @@ servico.aoMudar((erro) => {
 });
 
 window.addEventListener('beforeunload', (ev) => {
-  if (servico.haPorGuardar()) ev.preventDefault();
+  if (servico.haPorGuardar() || haRascunho()) ev.preventDefault();
 });
 
 function prepararOffline() {

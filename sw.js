@@ -1,5 +1,5 @@
 /* Guarda os ficheiros da app para ela abrir sem internet. Não toca nos dados. */
-const VERSAO = '53f344d6a07c';
+const VERSAO = '3e196e5b9709';
 const FICHEIROS = [
   "./",
   "css/estilo.css",
@@ -13,24 +13,35 @@ const FICHEIROS = [
   "js/dados/pasta_backup.js",
   "js/dados/repositorio_igreja.js",
   "js/dados/repositorio_listas.js",
+  "js/dados/repositorio_membros.js",
+  "js/dados/repositorio_visitantes.js",
   "js/dados/trabalhador.js",
   "js/modulos/acesso.js",
+  "js/modulos/anuncio_config.js",
   "js/modulos/backup.js",
   "js/modulos/backup_servico.js",
+  "js/modulos/cadastro.js",
   "js/modulos/configuracoes.js",
   "js/modulos/entrada_pin.js",
   "js/modulos/inicio.js",
   "js/modulos/listas.js",
+  "js/modulos/membros.js",
   "js/modulos/pessoas.js",
   "js/modulos/resumo_backup.js",
+  "js/modulos/visitantes.js",
   "js/nucleo/datas.js",
   "js/nucleo/dom.js",
+  "js/nucleo/foto.js",
+  "js/nucleo/rascunho.js",
   "js/nucleo/sessao.js",
+  "js/nucleo/telefones.js",
+  "js/nucleo/texto.js",
   "lib/sqlite3mc/sqlite3.js",
   "lib/sqlite3mc/sqlite3.wasm",
   "manifest.webmanifest",
   "sql/base_v1.sql",
   "sql/base_v2.sql",
+  "sql/base_v3.sql",
   "sql/local_v1.sql"
 ];
 

@@ -2,6 +2,7 @@ import { LISTAS } from '../dados/repositorio_listas.js';
 import { guardarIgreja, obterIgreja } from '../dados/repositorio_igreja.js';
 import { avisar, el } from '../nucleo/dom.js';
 import { formulario } from './acesso.js';
+import { seccaoAnuncio } from './anuncio_config.js';
 import { seccaoLista } from './listas.js';
 import { seccaoPessoas } from './pessoas.js';
 
@@ -32,6 +33,7 @@ export async function ecraConfiguracoes(irPara, { aoGuardarIgreja, aoMudarSessao
     igreja: ['Igreja', () => seccaoIgreja(aoGuardarIgreja)],
     pessoas: ['Pessoas', () => seccaoPessoas(aoMudarSessao)],
     ...Object.fromEntries(Object.entries(LISTAS).map(([chave, l]) => [chave, [l.nome, () => seccaoLista(chave)]])),
+    anuncio: ['Anúncio de visitantes', seccaoAnuncio],
   };
   const zona = el('div');
   let pedido = 0;

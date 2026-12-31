@@ -1,3 +1,4 @@
+import { simplificar } from '../nucleo/texto.js';
 import { alterar, consultar } from './base.js';
 
 /** Cada lista sabe onde é usada, para só deixar apagar o que está livre. */
@@ -55,17 +56,21 @@ async function validarNome(lista, nome, id) {
   return limpo;
 }
 
+/** Um cargo de líder pede sempre o departamento, mesmo que seja apagado e criado de novo. */
+const marcarLider = (lista, nome) => (lista === 'cargos' && simplificar(nome).startsWith('lider')
+  ? [{ sql: 'UPDATE cargos SET exige_departamento = 1 WHERE nome = ?', valores: [nome] }] : []);
+
 export async function adicionarItem(lista, nome) {
   const limpo = await validarNome(lista, nome);
   await alterar({
     sql: `INSERT INTO ${lista}(id, nome, ordem) VALUES (?, ?, (SELECT coalesce(max(ordem), 0) + 1 FROM ${lista}))`,
     valores: [crypto.randomUUID(), limpo],
-  });
+  }, ...marcarLider(lista, limpo));
 }
 
 export async function mudarNome(lista, id, nome) {
   const limpo = await validarNome(lista, nome, id);
-  await alterar({ sql: `UPDATE ${tabela(lista)} SET nome = ? WHERE id = ?`, valores: [limpo, id] });
+  await alterar({ sql: `UPDATE ${tabela(lista)} SET nome = ? WHERE id = ?`, valores: [limpo, id] }, ...marcarLider(lista, limpo));
 }
 
 export const mudarEstado = (lista, id, ativo) => alterar({

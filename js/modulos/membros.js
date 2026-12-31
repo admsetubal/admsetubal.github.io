@@ -1,6 +1,6 @@
 import { consultar } from '../dados/base.js';
 import {
-  CIVIS, ESTADOS, SAIRAM, VINCULOS, apagarMembro, guardarMembro, listarMembros, nomeEstado, obterMembro,
+  CIVIS, ESTADOS, SAIRAM, SEXOS, VINCULOS, apagarMembro, guardarMembro, listarMembros, nomeEstado, obterMembro,
   procurarParecidos, rotulosUsados,
 } from '../dados/repositorio_membros.js';
 import { obterOpcoes } from '../dados/repositorio_opcoes.js';
@@ -10,7 +10,7 @@ import { enderecoFoto, reduzirFoto } from '../nucleo/foto.js';
 import { podeSair, vigiar } from '../nucleo/rascunho.js';
 import { podeGerir } from '../nucleo/sessao.js';
 import { ligacaoWhatsApp, mostrar as mostrarTelefone, normalizar } from '../nucleo/telefones.js';
-import { arrumar, simplificar } from '../nucleo/texto.js';
+import { arrumar, arrumarNome, simplificar } from '../nucleo/texto.js';
 import { formulario } from './acesso.js';
 
 const filtro = { texto: '', estado: 'presentes' };
@@ -81,6 +81,7 @@ export async function verMembro(id, ir) {
     ['Congregação', congregacoes.length > 1 ? m.congregacao : null],
     ['Nascimento', `${dataCurta(m.data_nascimento)} (${idade(m.data_nascimento)} anos)`],
     ['Classificação', classificacao(m.data_nascimento)],
+    ['Sexo', SEXOS[m.sexo]],
     ['Estado civil', CIVIS[m.estado_civil]],
     ['Batismo nas águas', m.batismo_aguas ? (m.data_batismo ? `Sim, em ${dataCurta(m.data_batismo)}` : 'Sim, sem data') : 'Não'],
     ['Cargo Ministerial', nomes(m.cargos)],
@@ -97,7 +98,7 @@ export async function verMembro(id, ir) {
 
   const familia = [
     ...m.vinculos.map((v) => [VINCULOS[v.tipo], v]),
-    ...m.inversos.map((v) => [{ pai: 'Filho(a)', mae: 'Filho(a)', conjuge: 'Cônjuge', responsavel: 'É responsável por' }[v.tipo], v]),
+    ...m.inversos.map((v) => [v.tipo === 'conjuge' ? 'Cônjuge' : ({ M: 'Filho', F: 'Filha' }[v.sexo] ?? 'Filho(a)'), v]),
   ];
 
   const apagar = async () => {
@@ -191,19 +192,25 @@ export async function fichaMembro({ id, visitante }, ir) {
   // Família: escolhe-se entre as fichas de adultos já registados
   const etiqueta = (p) => `${p.nome} (matrícula ${p.matricula})`;
   const adultos = pessoas.filter((p) => p.id !== id && idade(p.data_nascimento) >= 18);
+  const candidatos = { pai: adultos.filter((p) => p.sexo === 'M'), mae: adultos.filter((p) => p.sexo === 'F'), conjuge: adultos };
+  const semSexo = adultos.filter((p) => !p.sexo);
   const familiares = {};
   const campoFamiliar = (tipo) => {
     const atual = m.vinculos.find((x) => x.tipo === tipo) ?? (tipo === 'conjuge' ? m.inversos.find((x) => x.tipo === tipo) : null);
-    familiares[tipo] = el('div', {}, el('label', { for: `v-${tipo}` }, `${VINCULOS[tipo]}${tipo === 'responsavel' ? ' (outra pessoa registada)' : ''}`),
-      el('input', { id: `v-${tipo}`, type: 'text', list: 'adultos', autocomplete: 'off', placeholder: 'Escreva o nome e escolha na lista', value: atual ? etiqueta(atual) : '' }));
+    familiares[tipo] = el('div', {}, el('label', { for: `v-${tipo}` }, VINCULOS[tipo]),
+      el('input', { id: `v-${tipo}`, type: 'text', list: `l-${tipo}`, autocomplete: 'off', placeholder: 'Escreva o nome e escolha na lista', value: atual ? etiqueta(atual) : '' }),
+      el('datalist', { id: `l-${tipo}` }, candidatos[tipo].map((p) => el('option', { value: etiqueta(p) }))));
     return familiares[tipo];
   };
   const responsavelExterno = campo('responsavel_externo', 'Responsável que não está registado (nome e contacto)');
+  const notaSexo = el('p', { class: 'leve' }, `Não aparecem na lista por faltar o sexo na ficha: ${semSexo.slice(0, 5).map((p) => p.nome).join(', ')}${semSexo.length > 5 ? ` e mais ${semSexo.length - 5}` : ''}.`);
   const tituloFamilia = el('h3', {});
-  const notaMenor = el('p', { class: 'nota' }, 'Tem menos de 18 anos. Indique pelo menos uma pessoa: pai, mãe ou responsável.');
+  const notaMenor = el('p', { class: 'nota' }, 'Tem menos de 18 anos. Indique pelo menos uma pessoa. Se os pais não estiverem registados na igreja, use o campo do responsável.');
   const notaFilhos = el('p', { class: 'leve' }, 'Os filhos ligam-se na ficha de cada filho e aparecem aqui sozinhos.');
   const civil = el('div', {}, el('label', { for: 'estado_civil' }, 'Estado civil'),
     escolha('estado_civil', [['', 'Por indicar'], ...Object.entries(CIVIS)], m.estado_civil ?? ''));
+  const sexo = el('div', {}, el('label', { for: 'sexo' }, 'Sexo'),
+    escolha('sexo', [...(m.sexo ? [] : [['', 'Escolha']]), ...Object.entries(SEXOS)], m.sexo ?? ''));
   const classe = el('div', {}, el('span', { class: 'etiqueta' }, 'Classificação'), el('strong', { class: 'classe', role: 'status' }));
   const menor = () => classificacao(form.querySelector('#data_nascimento').value) !== null;
 
@@ -227,12 +234,16 @@ export async function fichaMembro({ id, visitante }, ir) {
     if (!estadoEscolhido) estado.value = batizado() ? 'ativo' : 'congregando';
     const nascimento = form.querySelector('#data_nascimento').value;
     const crianca = menor();
+    const casado = !crianca && !!nascimento && form.querySelector('#estado_civil').value === 'casado';
     civil.hidden = crianca;
     classe.hidden = !crianca;
     classe.querySelector('strong').textContent = crianca ? `${classificacao(nascimento)}, ${idade(nascimento)} anos` : '';
     tituloFamilia.textContent = crianca ? 'Pai, mãe ou responsável' : 'Vínculo familiar';
-    notaMenor.hidden = familiares.responsavel.hidden = responsavelExterno.hidden = !crianca;
-    notaFilhos.hidden = familiares.conjuge.hidden = crianca;
+    // Nos adultos só há cônjuge, e só para quem é casado.
+    tituloFamilia.hidden = zonaFamilia.hidden = !crianca && !casado;
+    notaMenor.hidden = familiares.pai.hidden = familiares.mae.hidden = responsavelExterno.hidden = !crianca;
+    notaSexo.hidden = !crianca || !semSexo.length;
+    notaFilhos.hidden = familiares.conjuge.hidden = !casado;
     form.querySelector('label[for=telefone]').textContent = `Telefone ou WhatsApp${crianca ? ' (opcional)' : ''}`;
     const ligados = cargos.filter((c) => marcadas('cargo').includes(c.id));
     caixaDepartamentos.hidden = !ligados.some((c) => c.exige_departamento);
@@ -252,10 +263,17 @@ export async function fichaMembro({ id, visitante }, ir) {
   };
   extras.append(...m.extras.map(linhaExtra));
 
+  const zonaFamilia = el('div', { class: 'familia' },
+    notaMenor,
+    el('div', { class: 'par' }, campoFamiliar('pai'), campoFamiliar('mae'), campoFamiliar('conjuge')),
+    notaSexo,
+    responsavelExterno,
+    notaFilhos);
+
   const form = formulario([
     el('h3', {}, 'Dados Pessoais'),
     campo('nome', 'Nome completo', 'text', { 'data-inicio': true }),
-    el('div', { class: 'par' }, campo('data_nascimento', 'Data de nascimento', 'date', { max: hoje(), min: '1900-01-01' }), civil, classe),
+    el('div', { class: 'par' }, campo('data_nascimento', 'Data de nascimento', 'date', { max: hoje(), min: '1900-01-01' }), sexo, civil, classe),
     el('div', {}, el('label', { for: 'foto' }, 'Foto (opcional)'), vistaFoto,
       el('input', {
         id: 'foto', type: 'file', accept: 'image/*',
@@ -267,11 +285,7 @@ export async function fichaMembro({ id, visitante }, ir) {
       })),
     el('div', { class: 'par' }, batismo, dataBatismo),
     tituloFamilia,
-    notaMenor,
-    el('div', { class: 'par' }, campoFamiliar('pai'), campoFamiliar('mae'), campoFamiliar('conjuge'), campoFamiliar('responsavel')),
-    responsavelExterno,
-    notaFilhos,
-    el('datalist', { id: 'adultos' }, adultos.map((p) => el('option', { value: etiqueta(p) }))),
+    zonaFamilia,
     el('h3', {}, 'Contacto'),
     campo('morada', 'Morada (opcional)'),
     el('div', { class: 'par' }, campo('telefone', 'Telefone ou WhatsApp', 'tel', { value: mostrarTelefone(m.telefone) }),
@@ -310,7 +324,8 @@ export async function fichaMembro({ id, visitante }, ir) {
     const dados = {
       id,
       visitanteId: visitante?.id,
-      nome: arrumar(v('nome')),
+      nome: arrumarNome(v('nome')),
+      sexo: v('sexo') || null,
       data_nascimento: null,
       morada: arrumar(v('morada')) || null,
       telefone: null,
@@ -329,14 +344,19 @@ export async function fichaMembro({ id, visitante }, ir) {
     };
     if (!dados.nome) throw new Error('Escreva o nome completo.');
     dados.data_nascimento = data('data_nascimento', 'data de nascimento', true);
+    if (!dados.sexo) throw new Error('Escolha o sexo.');
     const crianca = menor();
     dados.estado_civil = crianca ? null : v('estado_civil') || null;
     dados.responsavel_externo = crianca ? arrumar(v('responsavel_externo')) || null : null;
-    for (const tipo of crianca ? ['pai', 'mae', 'responsavel'] : ['pai', 'mae', 'conjuge']) {
+    if (!crianca) {
+      // Quem cresce na igreja continua ligado aos pais, mesmo sem os campos na ficha.
+      for (const x of m.vinculos) if (x.tipo !== 'conjuge') dados.vinculos[x.tipo] = x.id;
+    }
+    for (const tipo of crianca ? ['pai', 'mae'] : dados.estado_civil === 'casado' ? ['conjuge'] : []) {
       const escrito = arrumar(v(`v-${tipo}`));
       if (!escrito) continue;
-      const parente = adultos.find((p) => arrumar(etiqueta(p)) === escrito);
-      if (!parente) throw new Error(`Em “${VINCULOS[tipo]}”, escolha uma pessoa da lista. Se não estiver registada, deixe vazio.`);
+      const parente = candidatos[tipo].find((p) => arrumar(etiqueta(p)) === escrito);
+      if (!parente) throw new Error(`Em “${VINCULOS[tipo]}”, escolha uma pessoa da lista. ${crianca ? 'Se não estiver registada, use o campo do responsável.' : 'Se não estiver registada, deixe vazio.'}`);
       if (tipo !== 'conjuge' && parente.data_nascimento >= dados.data_nascimento) {
         throw new Error(`${parente.nome} não pode ser ${VINCULOS[tipo].toLowerCase()}: é mais novo(a).`);
       }
@@ -390,6 +410,8 @@ export async function fichaMembro({ id, visitante }, ir) {
     await ir.ver(guardado);
   });
 
+  const campoNome = form.querySelector('#nome');
+  campoNome.addEventListener('change', () => { campoNome.value = arrumarNome(campoNome.value); });
   form.addEventListener('change', ajustar);
   form.querySelector('#data_nascimento').addEventListener('input', ajustar);
   form.querySelector(':scope > .acoes:last-child').append(el('button', {

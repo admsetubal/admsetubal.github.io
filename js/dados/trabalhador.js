@@ -5,10 +5,11 @@
  *    ficheiro que não está em uso e só no fim troca, para nunca ficar a meio.
  */
 import iniciarSqlite from '../../lib/sqlite3mc/sqlite3.js';
+import { arrumarNome } from '../nucleo/texto.js';
 
 const LOCAL = '/aparelho.db';
 const BASES = ['/igreja-a.db', '/igreja-b.db'];
-const ESQUEMA = 4;
+const ESQUEMA = 5;
 const MINIMO_SENHA = 10;
 const PERFIS = ['admin', 'lideranca'];
 const MAX_TENTATIVAS = 5;
@@ -85,6 +86,15 @@ async function criarLocal(senha) {
   });
 }
 
+function arrumarNomes(db) {
+  for (const tabela of ['membros', 'visitantes']) {
+    for (const { id, nome } of db.selectObjects(`SELECT id, nome FROM ${tabela}`)) {
+      const certo = arrumarNome(nome);
+      if (certo !== nome) db.exec({ sql: `UPDATE ${tabela} SET nome = ? WHERE id = ?`, bind: [certo, id] });
+    }
+  }
+}
+
 /** Leva uma base antiga até à versão atual. Ou muda tudo, ou não muda nada. */
 async function migrar(db) {
   const versao = db.selectValue('PRAGMA user_version');
@@ -99,6 +109,7 @@ async function migrar(db) {
   try {
     db.transaction(() => {
       for (const sql of passos) db.exec(sql);
+      if (versao < 5) arrumarNomes(db);
       if (db.selectObjects('PRAGMA foreign_key_check').length) {
         throw new ErroApp('versao', 'A atualização dos dados falhou e nada foi alterado. Faça um backup e avise.');
       }

@@ -15,6 +15,9 @@ const linha = (nome, estado, bom, explicacao) => el('li', {},
 const numero = (n, nome, nota) => el('div', {},
   el('span', { class: 'valor' }, String(n)), el('span', { class: 'nome' }, nome), el('span', { class: 'leve' }, nota));
 
+/** Batizado ou batizada, conforme a ficha; sem essa indicação, batizado(a). */
+const fim = (p) => ({ M: 'o', F: 'a' }[p.sexo] ?? 'o(a)');
+
 export async function ecraInicio(irPara) {
   const [igreja, { semBackup }, autorizada, permanente, r] = await Promise.all([
     obterIgreja(), base.situacao(), pasta.autorizada(), navigator.storage.persisted(), resumoInicio(),
@@ -36,9 +39,9 @@ export async function ecraInicio(irPara) {
   const avisos = [
     ...r.maioridades.map((p) => aviso(
       p.passou ? `${p.nome} fez 18 anos a ${dataCurta(p.dia)}` : `${p.nome} faz 18 anos a ${dataCurta(p.dia)}`,
-      `${p.batismo_aguas ? 'É batizado(a).' : p.status === 'congregando' ? 'Não é batizado(a): fica como Congregando, já adulto(a).' : 'Não é batizado(a): confirme o estado na ficha.'} Confirme os dados e a autorização com a própria pessoa.`,
+      `${p.batismo_aguas ? `É batizad${fim(p)}.` : p.status === 'congregando' ? `Não é batizad${fim(p)}: fica como Congregando, já adult${fim(p)}.` : `Não é batizad${fim(p)}: confirme o estado na ficha.`} Confirme os dados e a autorização com a própria pessoa.`,
       ficha(p), p.passou && acao('Já tratei', p, maioridadeTratada))),
-    ...r.batizados.map((p) => aviso(`${p.nome} já é batizado(a)`,
+    ...r.batizados.map((p) => aviso(`${p.nome} já é batizad${fim(p)}`,
       `Tem ${idade(p.data_nascimento)} anos e o estado ainda é Congregando. Pode passar a Ativo.`,
       ficha(p), acao('Passar a Ativo', p, tornarAtivo))),
   ];

@@ -4,7 +4,7 @@ import { avisar, el, perguntar } from '../nucleo/dom.js';
 import { podeSair, vigiar } from '../nucleo/rascunho.js';
 import { podeGerir } from '../nucleo/sessao.js';
 import { ligacaoWhatsApp, mostrar as mostrarTelefone, normalizar } from '../nucleo/telefones.js';
-import { arrumar } from '../nucleo/texto.js';
+import { arrumar, arrumarNome } from '../nucleo/texto.js';
 import { formulario } from './acesso.js';
 
 let mes = null;
@@ -68,10 +68,10 @@ export async function ecraVisitantes(ir) {
       const valor = (id) => arrumar(f.querySelector(`#${id}`).value);
       const dados = {
         id: v?.id,
-        nome: valor('nome'),
+        nome: arrumarNome(valor('nome')),
         telefone: null,
         data_visita: f.querySelector('#data_visita').value,
-        convidado_por: valor('convidado_por') || null,
+        convidado_por: arrumarNome(valor('convidado_por')) || null,
         observacoes: observacoes.value.trim() || null,
         autoriza_anuncio: aceita.checked ? 1 : 0,
       };
@@ -95,6 +95,10 @@ export async function ecraVisitantes(ir) {
       form.querySelector(':scope > .acoes:last-child').append(el('button', {
         type: 'button', onclick: async () => { if (await podeSair()) ficha(null); },
       }, 'Cancelar'));
+    }
+    for (const id of ['nome', 'convidado_por']) {
+      const no = form.querySelector(`#${id}`);
+      no.addEventListener('change', () => { no.value = arrumarNome(no.value); });
     }
     let consulta = 0;
     form.addEventListener('input', async (e) => {

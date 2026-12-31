@@ -1,5 +1,5 @@
 /* Guarda os ficheiros da app para ela abrir sem internet. Não toca nos dados. */
-const VERSAO = '7105e665d67c';
+const VERSAO = '4e3745c4cd57';
 const FICHEIROS = [
   "./",
   "css/estilo.css",
@@ -46,6 +46,7 @@ const FICHEIROS = [
   "sql/base_v2.sql",
   "sql/base_v3.sql",
   "sql/base_v4.sql",
+  "sql/base_v5.sql",
   "sql/local_v1.sql"
 ];
 

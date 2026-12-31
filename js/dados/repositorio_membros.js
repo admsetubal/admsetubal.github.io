@@ -10,10 +10,11 @@ export const nomeEstado = (e) => ESTADOS[e] ?? (e === 'visitante' ? 'Visitante' 
 export const SAIRAM = ['transferido', 'desligado', 'excluido', 'falecido'];
 
 export const CIVIS = { solteiro: 'Solteiro(a)', casado: 'Casado(a)', viuvo: 'Viúvo(a)', divorciado: 'Divorciado(a)' };
-export const VINCULOS = { pai: 'Pai', mae: 'Mãe', conjuge: 'Cônjuge', responsavel: 'Responsável' };
+export const SEXOS = { M: 'Masculino', F: 'Feminino' };
+export const VINCULOS = { pai: 'Pai', mae: 'Mãe', conjuge: 'Cônjuge' };
 
 export const listarMembros = () => consultar(`
-  SELECT m.id, m.matricula, m.nome, m.telefone, m.status, m.data_nascimento,
+  SELECT m.id, m.matricula, m.nome, m.telefone, m.status, m.data_nascimento, m.sexo,
     (SELECT group_concat(nome, ', ') FROM (SELECT c.nome FROM membro_cargos mc JOIN cargos c ON c.id = mc.cargo_id
       WHERE mc.membro_id = m.id ORDER BY mc.principal DESC, c.ordem)) AS cargos
   FROM membros m`).then((l) => l.sort((a, b) => a.nome.localeCompare(b.nome, 'pt')));
@@ -34,7 +35,7 @@ export async function obterMembro(id) {
       WHERE membro_id = ? ORDER BY alterado_em DESC, rowid DESC`, [id]),
     consultar(`SELECT v.tipo, p.id, p.nome, p.matricula FROM vinculos v JOIN membros p ON p.id = v.parente_id
       WHERE v.membro_id = ? ORDER BY v.tipo DESC`, [id]),
-    consultar(`SELECT v.tipo, p.id, p.nome, p.matricula, p.data_nascimento FROM vinculos v JOIN membros p ON p.id = v.membro_id
+    consultar(`SELECT v.tipo, p.id, p.nome, p.matricula, p.sexo FROM vinculos v JOIN membros p ON p.id = v.membro_id
       WHERE v.parente_id = ? ORDER BY p.data_nascimento`, [id]),
   ]);
   if (!membro) throw new Error('Esta ficha já não existe.');
@@ -51,7 +52,7 @@ export async function procurarParecidos({ id, nome, telefone }) {
     && ((telefone && m.telefone === telefone) || simplificar(m.nome) === alvo));
 }
 
-const CAMPOS = ['nome', 'data_nascimento', 'estado_civil', 'morada', 'telefone', 'email', 'batismo_aguas', 'data_batismo',
+const CAMPOS = ['nome', 'data_nascimento', 'sexo', 'estado_civil', 'morada', 'telefone', 'email', 'batismo_aguas', 'data_batismo',
   'status', 'congregacao_id', 'grupo_id', 'responsavel_externo', 'data_consentimento', 'data_cadastro'];
 
 /** Grava a ficha inteira de uma vez: ou entra tudo, ou não entra nada. */
@@ -93,6 +94,7 @@ export async function guardarMembro(dados) {
     if (!parente) continue;
     if (tipo === 'conjuge') {
       passos.push({ sql: "DELETE FROM vinculos WHERE tipo = 'conjuge' AND (membro_id = ? OR parente_id = ?)", valores: [parente, parente] });
+      passos.push({ sql: "UPDATE membros SET estado_civil = 'casado' WHERE id = ?", valores: [parente] });
     }
     passos.push({
       sql: 'INSERT INTO vinculos(id, membro_id, parente_id, tipo) VALUES (?, ?, ?, ?)',

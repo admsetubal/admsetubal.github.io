@@ -7,7 +7,7 @@ const MINIMO = 12;
 
 export const capa = (...conteudo) => el('div', { class: 'capa' },
   el('div', { class: 'capa-pano' },
-    el('img', { src: 'icones/logo.png', alt: 'Logótipo da ADM Setúbal', width: '320', height: '320' }),
+    el('img', { src: 'icones/logo.png', alt: 'Logótipo da ADM Setúbal', width: '567', height: '900' }),
     el('h1', {}, 'Gestão', el('br'), 'ADM Setúbal')),
   el('div', { class: 'capa-folha' }, el('div', {}, conteudo)));
 

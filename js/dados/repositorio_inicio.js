@@ -19,7 +19,7 @@ export function dia18(nascimento) {
 export async function resumoInicio() {
   const dia = hoje();
   const [pessoas, [batismos], mes] = await Promise.all([
-    consultar(`SELECT id, nome, data_nascimento, status, batismo_aguas, data_cadastro, maioridade_vista
+    consultar(`SELECT id, nome, sexo, data_nascimento, status, batismo_aguas, data_cadastro, maioridade_vista
       FROM membros WHERE status NOT IN ${FORA}`),
     consultar("SELECT count(*) AS n FROM membros WHERE batismo_aguas = 1 AND data_batismo LIKE ?", [`${dia.slice(0, 4)}-%`]),
     visitasDoMes(dia.slice(0, 7)),

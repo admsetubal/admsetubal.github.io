@@ -42,7 +42,7 @@ let ultimoUso = Date.now();
 function desenharMenu() {
   const visiveis = Object.entries(SECCOES).filter(([, s]) => !s.gestao || sessao.podeGerir());
   menu.replaceChildren(
-    el('img', { src: 'icones/logo.png', alt: '', width: '96', height: '96' }),
+    el('img', { src: 'icones/logo.png', alt: '', width: '567', height: '900' }),
     el('strong', {}, 'Gestão ADM Setúbal'),
     ...visiveis.map(([chave, s]) => el('button', {
       type: 'button', 'data-seccao': chave, 'aria-current': chave === atual ? 'page' : null, onclick: async () => { if (await podeSair()) irPara(chave); },

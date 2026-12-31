@@ -1,9 +1,11 @@
 import * as base from '../dados/base.js';
+import * as drive from '../dados/google_drive.js';
 import * as pasta from '../dados/pasta_backup.js';
 import { dataHora } from '../nucleo/datas.js';
 import { avisar, el } from '../nucleo/dom.js';
 import { formulario } from './acesso.js';
 import * as servico from './backup_servico.js';
+import { ecraCopiasDrive } from './copias_drive.js';
 import { confirmarBackup } from './resumo_backup.js';
 
 const TIPOS = {
@@ -12,7 +14,7 @@ const TIPOS = {
 };
 
 export async function ecraBackup(irPara, aoRestaurar) {
-  const { semBackup, backups } = await base.situacao();
+  const { semBackup, semDrive, backups } = await base.situacao();
   const autorizada = await pasta.autorizada();
   const atualizar = () => irPara('backup');
 
@@ -44,6 +46,44 @@ export async function ecraBackup(irPara, aoRestaurar) {
           pasta.nome() ? 'Mudar de pasta' : 'Escolher pasta')),
     ];
 
+  const ligarDrive = (outraConta) => tentar(async () => {
+    await servico.ligarDrive({ outraConta });
+    avisar('A guardar no Google Drive…');
+    await servico.noDrive('manual');
+    avisar(`Cópia guardada no Google Drive, na conta ${drive.conta()}.`);
+  });
+  const copias = el('div', { class: 'copias' });
+  const verCopias = async (ev) => {
+    ev.target.disabled = true;
+    try {
+      await servico.ligarDrive();
+      copias.replaceChildren(await ecraCopiasDrive('Substituir os dados atuais?', async (bytes, senha) => {
+        await servico.fazer('antes_de_restaurar');
+        await base.restaurar(bytes, senha);
+        await servico.iniciar();
+        avisar('Backup restaurado.');
+        await aoRestaurar();
+      }));
+    } catch (e) { avisar(e.message, true); }
+    ev.target.disabled = false;
+  };
+  if (drive.configurado() && navigator.onLine) drive.preparar().catch(() => {});
+
+  const seccaoDrive = !drive.configurado()
+    ? el('p', {}, 'Falta registar a app na Google. Só é preciso uma vez.')
+    : !drive.conta() ? [
+      el('p', {}, 'Cada backup passa a ter uma cópia no Google Drive da igreja, já cifrada. A app só vê os ficheiros que ela própria criou.'),
+      el('div', { class: 'acoes' }, el('button', { class: 'principal', onclick: ligarDrive(false) }, 'Ligar ao Google Drive')),
+    ] : [
+      el('p', { class: `estado ${semDrive ? 'atencao' : 'bom'}` }, semDrive ? 'Há alterações que ainda não estão no Drive.' : 'Todas as alterações estão no Drive.'),
+      el('p', {}, `Conta: ${drive.conta()}.`),
+      el('div', { class: 'acoes' },
+        el('button', { class: 'principal', onclick: ligarDrive(false) }, 'Guardar no Drive agora'),
+        el('button', { onclick: verCopias }, 'Ver cópias no Drive'),
+        el('button', { onclick: ligarDrive(true) }, 'Mudar de conta')),
+      copias,
+    ];
+
   const resultado = el('div');
   const verificar = async () => {
     const v = await base.verificar();
@@ -58,7 +98,7 @@ export async function ecraBackup(irPara, aoRestaurar) {
     el('h1', {}, 'Backup'),
     el('section', {},
       el('p', { class: `estado ${semBackup ? 'atencao' : 'bom'}` },
-        semBackup ? 'Há alterações sem backup.' : backups.length ? 'Todas as alterações têm backup.' : 'Ainda não há alterações para guardar.'),
+        semBackup ? 'Há alterações sem backup neste computador.' : backups.length ? 'Todas as alterações têm backup neste computador.' : 'Ainda não há alterações para guardar.'),
       el('div', { class: 'acoes' },
         autorizada && el('button', {
           class: 'principal',
@@ -68,6 +108,7 @@ export async function ecraBackup(irPara, aoRestaurar) {
           onclick: tentar(async () => avisar(`Backup descarregado: ${await servico.descarregar('manual')}`)),
         }, 'Descarregar cópia'))),
     el('section', {}, el('h2', {}, 'Backup automático'), seccaoPasta),
+    el('section', {}, el('h2', {}, 'Google Drive'), seccaoDrive),
     el('section', {},
       el('h2', {}, 'Restaurar um backup'),
       el('p', {}, 'Os dados atuais são substituídos pelos do ficheiro, incluindo os utilizadores. Antes disso, a app mostra o que ele contém e guarda uma cópia do que tem agora.'),
@@ -92,7 +133,7 @@ export async function ecraBackup(irPara, aoRestaurar) {
       backups.length
         ? el('ul', { class: 'linhas' }, backups.map((b) => el('li', {},
           el('span', { class: 'nome' }, b.ficheiro),
-          el('span', {}, b.destino === 'pasta' ? 'Pasta' : 'Transferências'),
+          el('span', {}, { pasta: 'Pasta', drive: 'Google Drive' }[b.destino] ?? 'Transferências'),
           el('span', { class: 'leve' }, `${TIPOS[b.tipo] ?? b.tipo}, ${dataHora(`${b.criado_em.replace(' ', 'T')}Z`)}`))))
         : el('p', { class: 'leve' }, 'Os backups que fizer aparecem aqui.')),
     el('section', {},

@@ -1,10 +1,12 @@
 import * as base from '../dados/base.js';
+import * as drive from '../dados/google_drive.js';
 import * as pasta from '../dados/pasta_backup.js';
 import { obterIgreja } from '../dados/repositorio_igreja.js';
 import { maioridadeTratada, resumoInicio, tornarAtivo } from '../dados/repositorio_inicio.js';
 import { dataCurta, idade } from '../nucleo/datas.js';
 import { avisar, el } from '../nucleo/dom.js';
 import { podeGerir } from '../nucleo/sessao.js';
+import * as servico from './backup_servico.js';
 import { abrirFicha } from './cadastro.js';
 
 const linha = (nome, estado, bom, explicacao) => el('li', {},
@@ -15,11 +17,19 @@ const linha = (nome, estado, bom, explicacao) => el('li', {},
 const numero = (n, nome, nota) => el('div', {},
   el('span', { class: 'valor' }, String(n)), el('span', { class: 'nome' }, nome), el('span', { class: 'leve' }, nota));
 
+function linhaDrive(semDrive) {
+  if (!drive.conta()) return linha('Google Drive', 'Por ligar', false, 'Sem esta cópia, uma avaria no computador pode levar os dados. Liga-se em Backup.');
+  if (!semDrive) return linha('Google Drive', 'Em dia', true, `A cópia mais recente está na conta ${drive.conta()}.`);
+  return drive.ligado()
+    ? linha('Google Drive', 'Cópia em breve', false, 'Há alterações novas. A app envia uma cópia, no máximo, de 10 em 10 minutos.')
+    : linha('Google Drive', 'Por guardar', false, 'O acesso à Google dura cerca de uma hora. É preciso um clique para o renovar.');
+}
+
 /** Batizado ou batizada, conforme a ficha; sem essa indicação, batizado(a). */
 const fim = (p) => ({ M: 'o', F: 'a' }[p.sexo] ?? 'o(a)');
 
 export async function ecraInicio(irPara) {
-  const [igreja, { semBackup }, autorizada, permanente, r] = await Promise.all([
+  const [igreja, { semBackup, semDrive }, autorizada, permanente, r] = await Promise.all([
     obterIgreja(), base.situacao(), pasta.autorizada(), navigator.storage.persisted(), resumoInicio(),
   ]);
 
@@ -46,8 +56,24 @@ export async function ecraInicio(irPara) {
       ficha(p), acao('Passar a Ativo', p, tornarAtivo))),
   ];
 
+  const guardarNoDrive = async (ev) => {
+    ev.target.disabled = true;
+    try {
+      await servico.ligarDrive();
+      await servico.noDrive('manual');
+      avisar('Cópia guardada no Google Drive.');
+      await irPara('inicio');
+    } catch (e) {
+      ev.target.disabled = false;
+      avisar(e.message, true);
+    }
+  };
+
   return [
     el('h1', {}, 'Início'),
+    podeGerir() && drive.conta() && semDrive && !drive.ligado() && el('div', { class: 'faixa' },
+      el('span', {}, 'Há alterações que ainda não estão no Google Drive.'),
+      el('button', { onclick: guardarNoDrive }, 'Guardar no Drive')),
     !igreja && podeGerir() && el('div', { class: 'faixa' },
       el('span', {}, 'Comece por escrever os dados da igreja.'),
       el('button', { onclick: () => irPara('configuracoes') }, 'Preencher dados')),
@@ -72,7 +98,7 @@ export async function ecraInicio(irPara) {
           !autorizada ? 'Sem esta pasta não há backup automático.'
             : semBackup ? 'Há alterações novas. O backup é feito 30 segundos depois da última.'
               : `Todas as alterações estão guardadas em “${pasta.nome()}”.`),
-        linha('Google Drive', 'Ainda não disponível', false, 'Chega na etapa 4.')),
+        linhaDrive(semDrive)),
       podeGerir() && el('div', { class: 'acoes' }, el('button', { onclick: () => irPara('backup') }, 'Ver backups'))),
   ];
 }

@@ -10,6 +10,7 @@ import { arrumarNome } from '../nucleo/texto.js';
 const LOCAL = '/aparelho.db';
 const BASES = ['/igreja-a.db', '/igreja-b.db'];
 const ESQUEMA = 5;
+const ESQUEMA_LOCAL = 2;
 const MINIMO_SENHA = 10;
 const PERFIS = ['admin', 'lideranca'];
 const MAX_TENTATIVAS = 5;
@@ -84,6 +85,14 @@ async function criarLocal(senha) {
       bind: [crypto.randomUUID()],
     });
   });
+  await migrarLocal();
+}
+
+async function migrarLocal() {
+  for (let v = local.selectValue('PRAGMA user_version') + 1; v <= ESQUEMA_LOCAL; v++) {
+    const sql = await lerSql(`local_v${v}.sql`);
+    local.transaction(() => local.exec(sql));
+  }
 }
 
 function arrumarNomes(db) {
@@ -194,7 +203,7 @@ function exigirGestao() {
 }
 
 const marcarAlteracao = () => local.exec(
-  'UPDATE dispositivo SET alteracoes_sem_backup = 1, alteracoes_por_publicar = 1 WHERE id = 1');
+  'UPDATE dispositivo SET alteracoes_sem_backup = 1, alteracoes_sem_drive = 1, alteracoes_por_publicar = 1 WHERE id = 1');
 
 const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const deB64 = (texto) => Uint8Array.from(atob(texto), (c) => c.charCodeAt(0));
@@ -264,6 +273,7 @@ async function abrirBase(mestra) {
       limpar();
       throw new ErroApp('incompleta', 'A criação da base não chegou ao fim. Comece de novo.');
     }
+    await migrarLocal();
     base = abrirFicheiro(ativa, mestra);
     if (await migrar(base)) marcarAlteracao();
     senhaAtual = mestra;
@@ -449,6 +459,7 @@ const comandos = {
     exigirBase();
     return {
       semBackup: !!local.selectValue('SELECT alteracoes_sem_backup FROM dispositivo WHERE id = 1'),
+      semDrive: !!local.selectValue('SELECT alteracoes_sem_drive FROM dispositivo WHERE id = 1'),
       backups: local.selectObjects('SELECT ficheiro, tipo, destino, criado_em FROM registo_backups ORDER BY id DESC LIMIT 10'),
     };
   },
@@ -464,6 +475,12 @@ const comandos = {
     return bytes;
   },
 
+  /** Com outra conta do Drive, nada do que existe está lá. */
+  esquecerDrive() {
+    exigirGestao();
+    local.exec('UPDATE dispositivo SET alteracoes_sem_drive = 1 WHERE id = 1');
+  },
+
   registarBackup({ ficheiro, tipo, destino, completo }) {
     exigirBase();
     local.transaction(() => {
@@ -471,7 +488,8 @@ const comandos = {
         sql: 'INSERT INTO registo_backups(ficheiro, tipo, destino) VALUES (?, ?, ?)',
         bind: [ficheiro, tipo, destino],
       });
-      if (completo) local.exec('UPDATE dispositivo SET alteracoes_sem_backup = 0 WHERE id = 1');
+      // A pasta e o Drive contam em separado: uma cópia num lado não dispensa a outra.
+      if (completo) local.exec(`UPDATE dispositivo SET ${destino === 'drive' ? 'alteracoes_sem_drive' : 'alteracoes_sem_backup'} = 0 WHERE id = 1`);
     });
   },
 
@@ -500,7 +518,7 @@ const comandos = {
       sessao = null;
       local.exec({
         sql: `UPDATE dispositivo SET base_ativa = ?, alteracoes_sem_backup = ?,
-              alteracoes_por_publicar = 1 WHERE id = 1`,
+              alteracoes_sem_drive = 1, alteracoes_por_publicar = 1 WHERE id = 1`,
         bind: [destino, migrada ? 1 : 0],
       });
       if (ativa) pool.unlink(ativa);

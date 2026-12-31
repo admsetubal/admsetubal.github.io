@@ -51,7 +51,7 @@ form { display: grid; gap: 1.125rem; }
 /* Entrada */
 .capa { min-height: 100%; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .capa-pano { background: var(--pano); color: #fff; padding: 3rem; display: grid; grid-template-rows: 1fr auto 1fr; }
-.capa-pano img { width: auto; max-width: 100%; height: min(24rem, 44vh); object-fit: contain; grid-row: 2; justify-self: center; }
+.capa-pano img { position: relative; top: -5.8vh; width: auto; max-width: 100%; height: min(24rem, 44vh); object-fit: contain; grid-row: 2; justify-self: center; }
 .capa-pano h1 { font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.08; grid-row: 3; align-self: end; }
 .capa-folha { border-left: 3px solid var(--margem); margin-left: 1.5rem; padding: 3rem; display: grid; align-content: center; }
 .capa-folha > div { width: 100%; max-width: 26rem; display: grid; gap: 1.25rem; }
@@ -59,7 +59,7 @@ form { display: grid; gap: 1.125rem; }
 /* Estrutura */
 .estrutura { height: 100%; display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); }
 .menu { background: var(--pano); color: #fff; padding: 1.25rem .75rem; display: flex; flex-direction: column; gap: .125rem; overflow-y: auto; }
-.menu img { width: auto; height: 7.5rem; align-self: flex-start; margin: 0 .75rem .75rem; flex: none; }
+.menu img { width: auto; height: 7.5rem; align-self: center; margin: 0 .75rem .75rem; flex: none; }
 .menu strong { padding: 0 .75rem 1.25rem; font-size: 1.125rem; line-height: 1.25; overflow-wrap: anywhere; }
 .menu button { border: 0; color: #fff; font-weight: 400; text-align: left; padding-inline: .75rem; white-space: nowrap; }
 .menu button:hover:not(:disabled) { background: var(--pano-escuro); }
@@ -94,7 +94,7 @@ dialog > * + * { margin-top: 1rem; }
 @media (max-width: 760px) {
   .capa { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .capa-pano { padding: 1.25rem; display: flex; align-items: center; gap: 1rem; }
-  .capa-pano img { height: 5.5rem; }
+  .capa-pano img { top: 0; height: 5.5rem; }
   .capa-pano h1 { font-size: 1.625rem; align-self: center; }
   .capa-folha { margin-left: .75rem; padding: 2rem 1.25rem; align-content: start; }
   .estrutura { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
@@ -198,3 +198,4 @@ a.botao.principal:hover { background: var(--pano-escuro); }
 .familiares button { min-height: 2.75rem; text-align: left; }
 fieldset .acoes .opcao { align-items: center; min-height: 2.75rem; }
 fieldset .acoes .opcao input { margin: 0; }
+.copias:empty { display: none; }

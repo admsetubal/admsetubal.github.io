@@ -1,32 +1,5 @@
 /** Lembra-se da pasta de backups escolhida neste navegador. */
-const abrirArmario = () => new Promise((resolver, rejeitar) => {
-  const pedido = indexedDB.open('gestao-igreja', 1);
-  pedido.onupgradeneeded = () => pedido.result.createObjectStore('ligacoes');
-  pedido.onsuccess = () => resolver(pedido.result);
-  pedido.onerror = () => rejeitar(pedido.error);
-});
-
-async function guardar(valor) {
-  const db = await abrirArmario();
-  await new Promise((resolver, rejeitar) => {
-    const t = db.transaction('ligacoes', 'readwrite');
-    t.objectStore('ligacoes').put(valor, 'pasta');
-    t.oncomplete = resolver;
-    t.onerror = () => rejeitar(t.error);
-  });
-  db.close();
-}
-
-async function ler() {
-  const db = await abrirArmario();
-  const valor = await new Promise((resolver, rejeitar) => {
-    const p = db.transaction('ligacoes').objectStore('ligacoes').get('pasta');
-    p.onsuccess = () => resolver(p.result);
-    p.onerror = () => rejeitar(p.error);
-  });
-  db.close();
-  return valor ?? null;
-}
+import * as armario from './armario.js';
 
 let pasta = null;
 
@@ -34,12 +7,12 @@ export const suportada = () => 'showDirectoryPicker' in window;
 export const nome = () => pasta?.name ?? null;
 
 export async function carregar() {
-  pasta = suportada() ? await ler() : null;
+  pasta = suportada() ? await armario.ler('pasta') : null;
 }
 
 export async function escolher() {
   pasta = await window.showDirectoryPicker({ id: 'backups', mode: 'readwrite', startIn: 'documents' });
-  await guardar(pasta);
+  await armario.guardar('pasta', pasta);
 }
 
 export async function autorizada() {

@@ -1,4 +1,5 @@
 import * as base from './dados/base.js';
+import * as drive from './dados/google_drive.js';
 import * as pasta from './dados/pasta_backup.js';
 import { ecraAbrir, ecraBloqueado, ecraPrimeiraVez } from './modulos/acesso.js';
 import { ecraBackup } from './modulos/backup.js';
@@ -87,6 +88,7 @@ async function bloquear(trocar = false) {
       abrirCortina();
       if (pessoa.id === anterior.id) {
         sessao.definir(pessoa);
+        renovarDrive();
         if (atual === 'inicio') await irPara('inicio');
       } else {
         await entrar(pessoa);
@@ -107,10 +109,12 @@ function abrirCortina() {
 async function sair() {
   if (!(await podeSair())) return;
   let escolha = 'sem';
-  if (servico.haPorGuardar()) {
+  if (servico.haPorGuardar() || (sessao.podeGerir() && servico.haPorEnviar())) {
     escolha = await perguntar({
       titulo: 'Fazer backup antes de sair?',
-      texto: 'Há alterações que ainda só existem neste navegador.',
+      texto: servico.haPorGuardar()
+        ? 'Há alterações que ainda só existem neste navegador.'
+        : 'Há alterações que ainda não estão no Google Drive.',
       opcoes: [
         { nome: 'Fazer backup agora', valor: 'com', principal: true },
         { nome: 'Sair sem backup', valor: 'sem' },
@@ -120,17 +124,42 @@ async function sair() {
   }
   if (!escolha) return;
   try {
-    if (escolha === 'com') avisar(`Backup guardado: ${await servico.fazer('ao_sair')}`);
+    if (escolha === 'com' && servico.haPorGuardar()) avisar(`Backup guardado: ${await servico.fazer('ao_sair')}`);
   } catch (e) {
     avisar(`O backup falhou e a app continua aberta. ${e.message}`, true);
     return;
   }
+  if (escolha === 'com' && sessao.podeGerir() && servico.haPorEnviar()) {
+    avisar('A guardar no Google Drive…');
+    try {
+      await servico.ligarDrive();
+      await servico.noDrive('ao_sair');
+      avisar('Backup guardado, também no Google Drive.');
+    } catch (e) {
+      const mesmoAssim = await perguntar({
+        titulo: 'A cópia no Google Drive falhou',
+        texto: `${e.message} O backup neste computador ficou feito.`,
+        opcoes: [{ nome: 'Ficar na app', valor: '', principal: true }, { nome: 'Sair mesmo assim', valor: 'sair' }],
+      });
+      if (!mesmoAssim) return;
+    }
+  }
   servico.parar();
+  drive.largarAcesso();
   await base.fechar();
   sessao.definir(null);
   abrirCortina();
   atual = null;
   mostrar(await ecraEntrar(entrar));
+}
+
+/** Aproveita o clique em Entrar para renovar o acesso. Se não der, o Início explica o que falta. */
+async function renovarDrive() {
+  if (!sessao.podeGerir() || !drive.conta() || drive.ligado() || !navigator.onLine) return;
+  try {
+    await servico.ligarDrive();
+    if (atual === 'inicio' && !cortina) irPara('inicio');
+  } catch { /* fica por ligar */ }
 }
 
 /** A base já está aberta: falta saber quem é a pessoa. */
@@ -148,6 +177,7 @@ async function entrar(pessoa) {
   ultimoUso = Date.now();
   atual = null;
   await servico.iniciar();
+  renovarDrive();
   menu = el('nav', { class: 'menu', 'aria-label': 'Secções' });
   folha = el('main', { tabindex: '-1' });
   desenharMenu();
@@ -219,6 +249,8 @@ async function arrancar() {
   }
   base.iniciar();
   await pasta.carregar();
+  await drive.carregar();
+  if (drive.conta() && navigator.onLine) drive.preparar().catch(() => {});
   const { existe } = await base.estado();
   if (!existe) mostrar(ecraPrimeiraVez(identificar));
   else if ((await base.pessoas()).length) mostrar(await ecraEntrar(entrar));

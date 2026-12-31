@@ -1,6 +1,8 @@
 import * as base from '../dados/base.js';
+import * as drive from '../dados/google_drive.js';
 import * as pasta from '../dados/pasta_backup.js';
 import { el } from '../nucleo/dom.js';
+import { ecraCopiasDrive } from './copias_drive.js';
 import { confirmarBackup } from './resumo_backup.js';
 
 const MINIMO = 12;
@@ -71,6 +73,36 @@ export function ecraPrimeiraVez(aoEntrar) {
     }),
     el('button', { type: 'button', class: 'ligacao', onclick: mostrarRecuperar }, 'Já tenho um backup para recuperar')));
 
+  const mostrarDrive = () => {
+    const cartao = el('div', { class: 'copias' });
+    const erro = el('p', { class: 'erro', role: 'alert', hidden: true });
+    drive.preparar().catch(() => {});
+    const entrar = async (ev) => {
+      const botao = ev.target;
+      botao.disabled = true;
+      erro.hidden = true;
+      try {
+        await drive.ligar({ outraConta: true });
+        cartao.replaceChildren(await ecraCopiasDrive('Recuperar estes dados?', async (bytes, senha) => {
+          await base.restaurar(bytes, senha);
+          await aoEntrar();
+        }));
+        botao.textContent = 'Usar outra conta';
+        botao.className = '';
+      } catch (e) {
+        erro.textContent = e.message;
+        erro.hidden = false;
+      }
+      botao.disabled = false;
+    };
+    zona.replaceChildren(capa(
+      el('h2', {}, 'Recuperar do Google Drive'),
+      el('p', {}, 'Entre com a conta Google da igreja. Depois escolha a cópia e escreva a palavra-passe dos backups.'),
+      cartao, erro,
+      el('div', { class: 'acoes' }, el('button', { type: 'button', class: 'principal', onclick: entrar }, 'Entrar na conta Google')),
+      el('button', { type: 'button', class: 'ligacao', onclick: mostrarRecuperar }, 'Usar um ficheiro deste computador')));
+  };
+
   const mostrarRecuperar = () => zona.replaceChildren(capa(
     el('h2', {}, 'Recuperar de um backup'),
     el('p', {}, 'Escolha o ficheiro mais recente e escreva a palavra-passe usada quando ele foi feito.'),
@@ -86,6 +118,7 @@ export function ecraPrimeiraVez(aoEntrar) {
       await base.restaurar(bytes, f.senha.value);
       await aoEntrar();
     }),
+    drive.configurado() && el('button', { type: 'button', class: 'ligacao', onclick: mostrarDrive }, 'Recuperar do Google Drive'),
     el('button', { type: 'button', class: 'ligacao', onclick: mostrarCriar }, 'Criar uma base nova')));
 
   mostrarCriar();

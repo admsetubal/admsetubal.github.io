@@ -43,6 +43,7 @@ export const inspecionar = (bytes, senha) => pedir('inspecionar', { bytes, senha
 export const consultar = (sql, valores) => pedir('consultar', { sql, valores });
 export const situacao = () => pedir('situacao');
 export const exportar = () => pedir('exportar');
+export const esquecerDrive = () => pedir('esquecerDrive');
 export const registarBackup = (dados) => pedir('registarBackup', dados);
 export const restaurar = (bytes, senha) => pedir('restaurar', { bytes, senha });
 export const verificar = () => pedir('verificar');

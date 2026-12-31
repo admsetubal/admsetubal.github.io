@@ -1,5 +1,5 @@
 /* Guarda os ficheiros da app para ela abrir sem internet. Não toca nos dados. */
-const VERSAO = '4e3745c4cd57';
+const VERSAO = '3b9b6d5e689a';
 const FICHEIROS = [
   "./",
   "css/estilo.css",
@@ -10,7 +10,10 @@ const FICHEIROS = [
   "icones/logo.png",
   "index.html",
   "js/app.js",
+  "js/config_google.js",
+  "js/dados/armario.js",
   "js/dados/base.js",
+  "js/dados/google_drive.js",
   "js/dados/pasta_backup.js",
   "js/dados/repositorio_igreja.js",
   "js/dados/repositorio_inicio.js",
@@ -25,6 +28,7 @@ const FICHEIROS = [
   "js/modulos/backup_servico.js",
   "js/modulos/cadastro.js",
   "js/modulos/configuracoes.js",
+  "js/modulos/copias_drive.js",
   "js/modulos/entrada.js",
   "js/modulos/inicio.js",
   "js/modulos/listas.js",
@@ -47,7 +51,8 @@ const FICHEIROS = [
   "sql/base_v3.sql",
   "sql/base_v4.sql",
   "sql/base_v5.sql",
-  "sql/local_v1.sql"
+  "sql/local_v1.sql",
+  "sql/local_v2.sql"
 ];
 
 self.addEventListener('install', (ev) => {

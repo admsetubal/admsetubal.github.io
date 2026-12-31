@@ -18,7 +18,7 @@ export async function confirmarBackup(ficheiro, bytes, senha, titulo) {
       ['Igreja', r.igreja ?? 'Sem nome'],
       ['Membros', r.membros],
       ['Visitantes', r.visitantes],
-      ['Pessoas com PIN', r.pessoas],
+      ['Utilizadores', r.pessoas],
     ],
     opcoes: [{ nome: 'Usar este backup', valor: 'sim', principal: true }, { nome: 'Cancelar', valor: '' }],
   });

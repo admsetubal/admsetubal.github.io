@@ -3,7 +3,7 @@ import { alterar, consultar } from './base.js';
 /** Cada lista sabe onde é usada, para só deixar apagar o que está livre. */
 export const LISTAS = {
   cargos: {
-    nome: 'Cargos', novo: 'Novo cargo', adicionar: 'Adicionar cargo',
+    nome: 'Cargos Ministeriais', novo: 'Novo cargo', adicionar: 'Adicionar cargo',
     usos: ['SELECT count(*) FROM membro_cargos WHERE cargo_id = t.id'],
   },
   departamentos: {
@@ -11,12 +11,17 @@ export const LISTAS = {
     usos: ['SELECT count(*) FROM membro_departamentos WHERE departamento_id = t.id',
       'SELECT count(*) FROM eventos WHERE departamento_id = t.id'],
   },
+  congregacoes: {
+    nome: 'Congregações', novo: 'Nova congregação', adicionar: 'Adicionar congregação',
+    nota: 'O campo só aparece na ficha quando houver mais do que uma congregação ativa.',
+    usos: ['SELECT count(*) FROM membros WHERE congregacao_id = t.id'],
+  },
   ministerios: {
-    nome: 'Ministérios', novo: 'Novo ministério', adicionar: 'Adicionar ministério',
+    opcao: 'usar_ministerios', nome: 'Ministérios', novo: 'Novo ministério', adicionar: 'Adicionar ministério',
     usos: ['SELECT count(*) FROM membro_ministerios WHERE ministerio_id = t.id'],
   },
   grupos: {
-    nome: 'Grupos ou células', novo: 'Novo grupo ou célula', adicionar: 'Adicionar grupo',
+    opcao: 'usar_grupos', nome: 'Grupos ou células', novo: 'Novo grupo ou célula', adicionar: 'Adicionar grupo',
     usos: ['SELECT count(*) FROM membros WHERE grupo_id = t.id'],
   },
   categorias_agenda: {

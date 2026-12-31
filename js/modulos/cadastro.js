@@ -4,6 +4,10 @@ import { fichaMembro, listaMembros, verMembro } from './membros.js';
 import { ecraVisitantes } from './visitantes.js';
 
 let aberta = 'membros';
+let fichaPedida = null;
+
+/** Outro ecrã pede para o cadastro abrir já numa ficha. */
+export function abrirFicha(id) { aberta = 'membros'; fichaPedida = id; }
 
 /** Membros e visitantes. As partes internas mudam sem sair deste ecrã. */
 export async function ecraCadastro() {
@@ -53,6 +57,8 @@ export async function ecraCadastro() {
     }, nome)));
 
   marcar(aberta);
-  await (aberta === 'membros' ? ir.lista() : ir.visitantes());
+  const pedida = fichaPedida;
+  fichaPedida = null;
+  await (pedida ? ir.ver(pedida) : aberta === 'membros' ? ir.lista() : ir.visitantes());
   return [el('h1', {}, 'Cadastro'), menu, zona];
 }

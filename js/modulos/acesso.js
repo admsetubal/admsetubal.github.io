@@ -6,7 +6,9 @@ import { confirmarBackup } from './resumo_backup.js';
 const MINIMO = 12;
 
 export const capa = (...conteudo) => el('div', { class: 'capa' },
-  el('div', { class: 'capa-pano' }, el('h1', {}, 'Gestão da Igreja')),
+  el('div', { class: 'capa-pano' },
+    el('img', { src: 'icones/logo.png', alt: 'Logótipo da ADM Setúbal', width: '320', height: '320' }),
+    el('h1', {}, 'Gestão', el('br'), 'ADM Setúbal')),
   el('div', { class: 'capa-folha' }, el('div', {}, conteudo)));
 
 export const campoSenha = (id, nome, novo) => el('div', {},
@@ -41,7 +43,8 @@ function formulario(campos, botao, acao) {
 export function ecraAbrir(aoEntrar) {
   const ecra = capa(
     el('h2', {}, 'Abrir os dados'),
-    formulario([campoSenha('senha', 'Palavra-passe')], 'Abrir', async (f) => {
+    el('p', {}, 'Escreva a palavra-passe dos backups. Só é preciso uma vez neste computador.'),
+    formulario([campoSenha('senha', 'Palavra-passe dos backups')], 'Abrir', async (f) => {
       // O pedido de acesso à pasta tem de vir logo a seguir ao clique.
       if (!(await pasta.autorizada())) await pasta.pedirAutorizacao().catch(() => {});
       await base.abrir(f.senha.value);
@@ -56,9 +59,9 @@ export function ecraPrimeiraVez(aoEntrar) {
 
   const mostrarCriar = () => zona.replaceChildren(capa(
     el('h2', {}, 'Criar a base da igreja'),
-    el('p', {}, 'A palavra-passe protege os dados e todos os backups. Se a perder, ninguém os consegue recuperar. Guarde-a em dois lugares seguros.'),
+    el('p', {}, 'Esta palavra-passe protege os dados e todos os backups. Se a perder, ninguém os consegue recuperar. Guarde-a em dois lugares seguros. A do dia a dia cria-se a seguir.'),
     formulario([
-      campoSenha('senha', 'Palavra-passe', true),
+      campoSenha('senha', 'Palavra-passe dos backups', true),
       campoSenha('repetir', 'Repetir palavra-passe', true),
     ], 'Criar base', async (f) => {
       if (f.senha.value.length < MINIMO) throw new Error(`Use pelo menos ${MINIMO} caracteres.`);

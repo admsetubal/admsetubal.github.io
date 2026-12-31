@@ -1,12 +1,14 @@
 import {
   LISTAS, adicionarItem, apagarItem, exigirDepartamento, guardarOrdem, mudarEstado, mudarNome, obterLista,
 } from '../dados/repositorio_listas.js';
+import { guardarOpcao, obterOpcoes } from '../dados/repositorio_opcoes.js';
 import { avisar, el, perguntar } from '../nucleo/dom.js';
 import { formulario } from './acesso.js';
 
 /** Uma lista editável: adicionar, mudar nome, ordenar, desativar e apagar. */
 export async function seccaoLista(lista) {
-  const { nome, novo, adicionar } = LISTAS[lista];
+  const { nome, novo, adicionar, nota, opcao } = LISTAS[lista];
+  const ligada = opcao && (await obterOpcoes())[opcao];
   const linhas = el('ul', { class: 'linhas lista' });
   let editar = null;
 
@@ -75,6 +77,19 @@ export async function seccaoLista(lista) {
   const campoNovo = el('input', { id: 'novo', type: 'text', autocomplete: 'off' });
   return el('section', {},
     el('h2', {}, nome),
+    nota && el('p', { class: 'leve' }, nota),
+    opcao && el('label', { class: 'opcao' },
+      el('input', {
+        type: 'checkbox', role: 'switch', checked: ligada,
+        onchange: async (e) => {
+          const caixa = e.target;
+          try {
+            await guardarOpcao(opcao, caixa.checked);
+            avisar(caixa.checked ? `${nome}: ligado no cadastro.` : `${nome}: desligado no cadastro.`);
+          } catch (erro) { caixa.checked = !caixa.checked; avisar(erro.message, true); }
+        },
+      }),
+      el('span', {}, 'Usar no cadastro', el('span', { class: 'leve' }, 'Desligado, não aparece na ficha. O que já estiver escrito não se perde.'))),
     linhas,
     formulario([el('div', {}, el('label', { for: 'novo' }, novo), campoNovo)], adicionar, async () => {
       await adicionarItem(lista, campoNovo.value);

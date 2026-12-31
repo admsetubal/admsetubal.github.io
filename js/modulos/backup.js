@@ -51,7 +51,7 @@ export async function ecraBackup(irPara, aoRestaurar) {
       el('span', { class: `estado ${bom ? 'bom' : 'atencao'}` }, bom ? 'Passou' : 'Falhou'));
     resultado.replaceChildren(el('ul', { class: 'linhas' },
       l('Dados cifrados', v.cifrada), l('Base sem danos', v.integra),
-      l('Ligações entre registos', v.relacoes), l('23 tabelas presentes', v.tabelas === 23)));
+      l('Ligações entre registos', v.relacoes), l('26 tabelas presentes', v.tabelas === 26)));
   };
 
   return [
@@ -70,7 +70,7 @@ export async function ecraBackup(irPara, aoRestaurar) {
     el('section', {}, el('h2', {}, 'Backup automático'), seccaoPasta),
     el('section', {},
       el('h2', {}, 'Restaurar um backup'),
-      el('p', {}, 'Os dados atuais são substituídos pelos do ficheiro, incluindo as pessoas e os PIN. Antes disso, a app mostra o que ele contém e guarda uma cópia do que tem agora.'),
+      el('p', {}, 'Os dados atuais são substituídos pelos do ficheiro, incluindo os utilizadores. Antes disso, a app mostra o que ele contém e guarda uma cópia do que tem agora.'),
       formulario([
         el('div', {}, el('label', { for: 'ficheiro' }, 'Ficheiro de backup'),
           el('input', { id: 'ficheiro', type: 'file', accept: '.db' })),

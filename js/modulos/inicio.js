@@ -1,23 +1,62 @@
 import * as base from '../dados/base.js';
 import * as pasta from '../dados/pasta_backup.js';
 import { obterIgreja } from '../dados/repositorio_igreja.js';
-import { el } from '../nucleo/dom.js';
+import { maioridadeTratada, resumoInicio, tornarAtivo } from '../dados/repositorio_inicio.js';
+import { dataCurta, idade } from '../nucleo/datas.js';
+import { avisar, el } from '../nucleo/dom.js';
 import { podeGerir } from '../nucleo/sessao.js';
+import { abrirFicha } from './cadastro.js';
 
 const linha = (nome, estado, bom, explicacao) => el('li', {},
   el('span', { class: 'nome' }, nome),
   el('span', { class: `estado ${bom ? 'bom' : 'atencao'}` }, estado),
   el('span', { class: 'leve' }, explicacao));
 
+const numero = (n, nome, nota) => el('div', {},
+  el('span', { class: 'valor' }, String(n)), el('span', { class: 'nome' }, nome), el('span', { class: 'leve' }, nota));
+
 export async function ecraInicio(irPara) {
-  const [igreja, { semBackup }, autorizada, permanente] = await Promise.all([
-    obterIgreja(), base.situacao(), pasta.autorizada(), navigator.storage.persisted(),
+  const [igreja, { semBackup }, autorizada, permanente, r] = await Promise.all([
+    obterIgreja(), base.situacao(), pasta.autorizada(), navigator.storage.persisted(), resumoInicio(),
   ]);
+
+  const ficha = (p) => el('button', {
+    type: 'button', class: 'pequeno', 'aria-label': `Abrir a ficha de ${p.nome}`,
+    onclick: () => { abrirFicha(p.id); irPara('cadastro'); },
+  }, 'Abrir ficha');
+  const acao = (nome, p, fazer) => podeGerir() && el('button', {
+    type: 'button', class: 'pequeno',
+    onclick: async () => {
+      try { await fazer(p.id); await irPara('inicio'); } catch (e) { avisar(e.message, true); }
+    },
+  }, nome);
+  const aviso = (titulo, texto, ...botoes) => el('li', {},
+    el('span', { class: 'nome' }, titulo), el('span', { class: 'acoes' }, botoes), el('span', { class: 'leve' }, texto));
+
+  const avisos = [
+    ...r.maioridades.map((p) => aviso(
+      p.passou ? `${p.nome} fez 18 anos a ${dataCurta(p.dia)}` : `${p.nome} faz 18 anos a ${dataCurta(p.dia)}`,
+      `${p.batismo_aguas ? 'É batizado(a).' : p.status === 'congregando' ? 'Não é batizado(a): fica como Congregando, já adulto(a).' : 'Não é batizado(a): confirme o estado na ficha.'} Confirme os dados e a autorização com a própria pessoa.`,
+      ficha(p), p.passou && acao('Já tratei', p, maioridadeTratada))),
+    ...r.batizados.map((p) => aviso(`${p.nome} já é batizado(a)`,
+      `Tem ${idade(p.data_nascimento)} anos e o estado ainda é Congregando. Pode passar a Ativo.`,
+      ficha(p), acao('Passar a Ativo', p, tornarAtivo))),
+  ];
+
   return [
-    el('h1', {}, igreja?.nome ?? 'Início'),
+    el('h1', {}, 'Início'),
     !igreja && podeGerir() && el('div', { class: 'faixa' },
       el('span', {}, 'Comece por escrever os dados da igreja.'),
       el('button', { onclick: () => irPara('configuracoes') }, 'Preencher dados')),
+    el('div', { class: 'numeros' },
+      numero(r.ativos, 'Membros ativos', 'Com o estado Ativo'),
+      numero(r.congregados, 'Congregados', 'Com o estado Congregando'),
+      numero(r.visitantes, 'Visitantes', `Neste mês, em ${r.visitas} ${r.visitas === 1 ? 'visita' : 'visitas'}`),
+      numero(r.criancas, 'Crianças', '0 a 12 anos'),
+      numero(r.adolescentes, 'Adolescentes / Jovens', '13 a 17 anos'),
+      numero(r.batismos, 'Batismos', 'Neste ano, com data registada')),
+    avisos.length > 0 && el('section', {},
+      el('h2', {}, 'A precisar da sua atenção'), el('ul', { class: 'linhas lista' }, avisos)),
     el('section', {},
       el('h2', {}, 'Onde estão os seus dados'),
       el('ul', { class: 'linhas' },
@@ -30,7 +69,7 @@ export async function ecraInicio(irPara) {
           !autorizada ? 'Sem esta pasta não há backup automático.'
             : semBackup ? 'Há alterações novas. O backup é feito 30 segundos depois da última.'
               : `Todas as alterações estão guardadas em “${pasta.nome()}”.`),
-        linha('Google Drive', 'Ainda não disponível', false, 'Chega na etapa da sincronização.')),
+        linha('Google Drive', 'Ainda não disponível', false, 'Chega na etapa 4.')),
       podeGerir() && el('div', { class: 'acoes' }, el('button', { onclick: () => irPara('backup') }, 'Ver backups'))),
   ];
 }

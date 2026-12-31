@@ -1,5 +1,5 @@
 /* Guarda os ficheiros da app para ela abrir sem internet. Não toca nos dados. */
-const VERSAO = '3e196e5b9709';
+const VERSAO = '7105e665d67c';
 const FICHEIROS = [
   "./",
   "css/estilo.css",
@@ -7,13 +7,16 @@ const FICHEIROS = [
   "fontes/atkinson-700.woff2",
   "icones/icone-192.png",
   "icones/icone-512.png",
+  "icones/logo.png",
   "index.html",
   "js/app.js",
   "js/dados/base.js",
   "js/dados/pasta_backup.js",
   "js/dados/repositorio_igreja.js",
+  "js/dados/repositorio_inicio.js",
   "js/dados/repositorio_listas.js",
   "js/dados/repositorio_membros.js",
+  "js/dados/repositorio_opcoes.js",
   "js/dados/repositorio_visitantes.js",
   "js/dados/trabalhador.js",
   "js/modulos/acesso.js",
@@ -22,7 +25,7 @@ const FICHEIROS = [
   "js/modulos/backup_servico.js",
   "js/modulos/cadastro.js",
   "js/modulos/configuracoes.js",
-  "js/modulos/entrada_pin.js",
+  "js/modulos/entrada.js",
   "js/modulos/inicio.js",
   "js/modulos/listas.js",
   "js/modulos/membros.js",
@@ -42,6 +45,7 @@ const FICHEIROS = [
   "sql/base_v1.sql",
   "sql/base_v2.sql",
   "sql/base_v3.sql",
+  "sql/base_v4.sql",
   "sql/local_v1.sql"
 ];
 

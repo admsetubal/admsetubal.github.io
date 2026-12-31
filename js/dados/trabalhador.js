@@ -8,7 +8,8 @@ import iniciarSqlite from '../../lib/sqlite3mc/sqlite3.js';
 
 const LOCAL = '/aparelho.db';
 const BASES = ['/igreja-a.db', '/igreja-b.db'];
-const ESQUEMA = 3;
+const ESQUEMA = 4;
+const MINIMO_SENHA = 10;
 const PERFIS = ['admin', 'lideranca'];
 const MAX_TENTATIVAS = 5;
 const PAUSA = 30_000;
@@ -93,7 +94,18 @@ async function migrar(db) {
   const passos = [];
   for (let v = versao + 1; v <= ESQUEMA; v++) passos.push(await lerSql(`base_v${v}.sql`));
   if (!passos.length) return false;
-  db.transaction(() => { for (const sql of passos) db.exec(sql); });
+  // Refazer uma tabela com as chaves ligadas apagaria em cadeia o que depende dela.
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      for (const sql of passos) db.exec(sql);
+      if (db.selectObjects('PRAGMA foreign_key_check').length) {
+        throw new ErroApp('versao', 'A atualização dos dados falhou e nada foi alterado. Faça um backup e avise.');
+      }
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
   return true;
 }
 
@@ -162,7 +174,7 @@ const exigirBase = () => { if (!base) throw new ErroApp('fechada', 'A base está
 
 function exigirSessao() {
   exigirBase();
-  if (!sessao) throw new ErroApp('sessao', 'Entre com o seu PIN para continuar.');
+  if (!sessao) throw new ErroApp('sessao', 'Entre com a sua palavra-passe para continuar.');
 }
 
 function exigirGestao() {
@@ -173,27 +185,79 @@ function exigirGestao() {
 const marcarAlteracao = () => local.exec(
   'UPDATE dispositivo SET alteracoes_sem_backup = 1, alteracoes_por_publicar = 1 WHERE id = 1');
 
-const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const deB64 = (texto) => Uint8Array.from(atob(texto), (c) => c.charCodeAt(0));
 
-async function resumirPin(pin, sal) {
-  const codificar = new TextEncoder();
-  const chave = await crypto.subtle.importKey('raw', codificar.encode(pin), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: codificar.encode(sal), iterations: 310_000 }, chave, 256);
-  return hex(new Uint8Array(bits));
+async function chaveDe(senha, sal) {
+  const bruta = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: 600_000 },
+    bruta, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
-function validarPin(pin) {
-  if (!/^\d{6}$/.test(pin)) throw new ErroApp('pin', 'O PIN tem de ter 6 números.');
-  if (/^(\d)\1{5}$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) {
-    throw new ErroApp('pin', 'Este PIN é fácil de adivinhar. Escolha outro.');
+/** Fecha a palavra-passe dos backups com a palavra-passe da pessoa. */
+async function fecharCofre(senha) {
+  if (senha.length < MINIMO_SENHA) throw new ErroApp('senha', `A palavra-passe precisa de pelo menos ${MINIMO_SENHA} caracteres.`);
+  if (/^(.)\1*$/.test(senha) || '01234567890123456789'.includes(senha)) {
+    throw new ErroApp('senha', 'Esta palavra-passe é fácil de adivinhar. Escolha outra.');
+  }
+  if (senha === senhaAtual) throw new ErroApp('senha', 'Use uma palavra-passe diferente da dos backups.');
+  const sal = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cofre = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await chaveDe(senha, sal), new TextEncoder().encode(senhaAtual));
+  return [b64(cofre), b64(sal), b64(iv)];
+}
+
+/** Devolve a palavra-passe dos backups, ou null se a senha estiver errada. */
+async function abrirCofre({ cofre, cofre_sal: sal, cofre_iv: iv }, senha) {
+  try {
+    const aberto = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(iv) }, await chaveDe(senha, deB64(sal)), deB64(cofre));
+    return new TextDecoder().decode(aberto);
+  } catch {
+    return null;
   }
 }
 
-async function novoPin(pin) {
-  validarPin(pin);
-  const sal = hex(crypto.getRandomValues(new Uint8Array(16)));
-  return { sal, resumo: await resumirPin(pin, sal) };
+/*
+ * Os nomes e os cofres ficam também fora da base cifrada, porque é preciso
+ * mostrá-los antes de ela abrir. Sem a palavra-passe da pessoa, não servem de nada.
+ */
+function entradasDb(modo, acao) {
+  return new Promise((resolver, rejeitar) => {
+    const pedido = indexedDB.open('gestao-entradas', 1);
+    pedido.onupgradeneeded = () => pedido.result.createObjectStore('lista');
+    pedido.onerror = () => rejeitar(pedido.error);
+    pedido.onsuccess = () => {
+      const db = pedido.result;
+      const t = db.transaction('lista', modo);
+      const r = acao(t.objectStore('lista'));
+      t.oncomplete = () => { db.close(); resolver(r.result); };
+      t.onerror = () => { db.close(); rejeitar(t.error); };
+    };
+  });
+}
+const lerEntradas = async () => (await entradasDb('readonly', (l) => l.get('pessoas'))) ?? [];
+const ORDEM = 'ORDER BY perfil, nome COLLATE NOCASE';
+const guardarEntradas = () => {
+  const lista = base.selectObjects(`SELECT id, nome, perfil, cofre, cofre_sal, cofre_iv FROM utilizadores
+    WHERE ativo = 1 AND cofre IS NOT NULL ${ORDEM}`);
+  return entradasDb('readwrite', (l) => l.put(lista, 'pessoas'));
+};
+
+async function abrirBase(mestra) {
+  fechar();
+  try {
+    local = abrirFicheiro(LOCAL, mestra);
+    const ativa = local.selectValue('SELECT base_ativa FROM dispositivo WHERE id = 1');
+    if (!ativa) {
+      // A criação foi interrompida antes de haver dados.
+      limpar();
+      throw new ErroApp('incompleta', 'A criação da base não chegou ao fim. Comece de novo.');
+    }
+    base = abrirFicheiro(ativa, mestra);
+    if (await migrar(base)) marcarAlteracao();
+    senhaAtual = mestra;
+    await guardarEntradas();
+  } catch (e) { fechar(); throw e; }
 }
 
 function travarTentativas() {
@@ -232,73 +296,75 @@ const comandos = {
     } catch (e) { limpar(); throw e; }
   },
 
-  async abrir({ senha }) {
-    fechar();
-    try {
-      local = abrirFicheiro(LOCAL, senha);
-      const ativa = local.selectValue('SELECT base_ativa FROM dispositivo WHERE id = 1');
-      if (!ativa) {
-        // A criação foi interrompida antes de haver dados.
-        limpar();
-        throw new ErroApp('incompleta', 'A criação da base não chegou ao fim. Comece de novo.');
-      }
-      base = abrirFicheiro(ativa, senha);
-      if (await migrar(base)) marcarAlteracao();
-      senhaAtual = senha;
-    } catch (e) { fechar(); throw e; }
-  },
+  abrir: ({ senha }) => abrirBase(senha),
 
   fechar: () => fechar(),
 
-  /** Nomes para o ecrã de entrada. Não precisa de PIN, só da base aberta. */
-  pessoas() {
-    exigirBase();
-    return base.selectObjects(
-      'SELECT id, nome, perfil FROM utilizadores WHERE ativo = 1 ORDER BY perfil, nome COLLATE NOCASE');
+  /** Quem pode entrar. Funciona com a base ainda fechada. */
+  async pessoas() {
+    const lista = base
+      ? base.selectObjects(`SELECT id, nome, perfil, cofre FROM utilizadores WHERE ativo = 1 ${ORDEM}`)
+      : await lerEntradas();
+    return lista.map(({ id, nome, perfil, cofre }) => ({ id, nome, perfil, temSenha: !!cofre }));
   },
 
-  async criarPrimeiraPessoa({ nome, pin }) {
+  async criarPrimeiraPessoa({ nome, senha }) {
     exigirBase();
     if (haPessoas()) throw new ErroApp('existe', 'Já existe um Secretário.');
     if (!nome.trim()) throw new ErroApp('nome', 'Escreva o seu nome.');
-    const { sal, resumo } = await novoPin(pin);
+    const cofre = await fecharCofre(senha);
     const pessoa = { id: crypto.randomUUID(), nome: nome.trim(), perfil: 'admin' };
     marcarAlteracao();
     base.exec({
-      sql: 'INSERT INTO utilizadores(id, nome, perfil, pin_hash, pin_sal) VALUES (?, ?, ?, ?, ?)',
-      bind: [pessoa.id, pessoa.nome, pessoa.perfil, resumo, sal],
+      sql: 'INSERT INTO utilizadores(id, nome, perfil, cofre, cofre_sal, cofre_iv) VALUES (?, ?, ?, ?, ?, ?)',
+      bind: [pessoa.id, pessoa.nome, pessoa.perfil, ...cofre],
     });
+    await guardarEntradas();
     return iniciarSessao(pessoa);
   },
 
-  async entrar({ id, pin }) {
-    exigirBase();
+  /** Abre a base, se estiver fechada, e começa a sessão da pessoa. */
+  async entrar({ id, senha }) {
     travarTentativas();
-    const [pessoa] = base.selectObjects('SELECT * FROM utilizadores WHERE id = ? AND ativo = 1', [id]);
-    if (!pessoa || (await resumirPin(pin, pessoa.pin_sal)) !== pessoa.pin_hash) {
+    const registo = base
+      ? base.selectObjects('SELECT * FROM utilizadores WHERE id = ? AND ativo = 1', [id])[0]
+      : (await lerEntradas()).find((p) => p.id === id);
+    const mestra = registo?.cofre ? await abrirCofre(registo, senha) : null;
+    if (!mestra || (base && mestra !== senhaAtual)) {
       contarFalha();
-      throw new ErroApp('pin', 'PIN errado.');
+      throw new ErroApp('senha', 'Palavra-passe errada.');
     }
+    if (!base) await abrirBase(mestra);
+    const [pessoa] = base.selectObjects('SELECT id, nome, perfil FROM utilizadores WHERE id = ? AND ativo = 1', [id]);
+    if (!pessoa) { fechar(); throw new ErroApp('permissao', 'Esta pessoa já não tem acesso.'); }
     return iniciarSessao(pessoa);
   },
 
   bloquear() { sessao = null; },
 
-  /** O Secretário que esqueceu o PIN prova quem é com a palavra-passe da base. */
-  async recuperarPin({ id, senha, pin }) {
-    exigirBase();
+  /** O Secretário prova quem é com a palavra-passe dos backups e cria a sua. */
+  async recuperarSenha({ id, mestra, senha }) {
     travarTentativas();
-    if (senha !== senhaAtual) { contarFalha(); throw new ErroApp('senha', 'Palavra-passe errada.'); }
+    if (base) {
+      if (mestra !== senhaAtual) { contarFalha(); throw new ErroApp('senha', 'A palavra-passe dos backups está errada.'); }
+    } else {
+      try { await abrirBase(mestra); } catch (e) {
+        if (e.codigo !== 'senha') throw e;
+        contarFalha();
+        throw new ErroApp('senha', 'A palavra-passe dos backups está errada.');
+      }
+    }
     const [pessoa] = base.selectObjects(
       "SELECT id, nome, perfil FROM utilizadores WHERE id = ? AND ativo = 1 AND perfil = 'admin'", [id]);
-    if (!pessoa) throw new ErroApp('permissao', 'Peça um PIN novo ao Secretário.');
-    const { sal, resumo } = await novoPin(pin);
+    if (!pessoa) throw new ErroApp('permissao', 'Peça uma palavra-passe nova ao Secretário.');
+    const cofre = await fecharCofre(senha);
     marcarAlteracao();
-    base.exec({ sql: 'UPDATE utilizadores SET pin_hash = ?, pin_sal = ? WHERE id = ?', bind: [resumo, sal, id] });
+    base.exec({ sql: 'UPDATE utilizadores SET cofre = ?, cofre_sal = ?, cofre_iv = ? WHERE id = ?', bind: [...cofre, id] });
+    await guardarEntradas();
     return iniciarSessao(pessoa);
   },
 
-  async guardarPessoa({ id, nome, perfil, ativo, pin }) {
+  async guardarPessoa({ id, nome, perfil, ativo, senha }) {
     exigirGestao();
     const limpo = nome.trim();
     if (!limpo) throw new ErroApp('nome', 'Escreva o nome da pessoa.');
@@ -307,7 +373,7 @@ const comandos = {
       .some((p) => p.id !== id && semAcento(p.nome) === semAcento(limpo))) {
       throw new ErroApp('nome', 'Já existe uma pessoa com este nome.');
     }
-    const novo = pin || !id ? await novoPin(pin ?? '') : null;
+    const cofre = senha || !id ? await fecharCofre(senha ?? '') : null;
     marcarAlteracao();
     base.transaction(() => {
       if (id) {
@@ -315,19 +381,20 @@ const comandos = {
           sql: 'UPDATE utilizadores SET nome = ?, perfil = ?, ativo = ? WHERE id = ?',
           bind: [limpo, perfil, ativo ? 1 : 0, id],
         });
-        if (novo) {
-          base.exec({ sql: 'UPDATE utilizadores SET pin_hash = ?, pin_sal = ? WHERE id = ?', bind: [novo.resumo, novo.sal, id] });
+        if (cofre) {
+          base.exec({ sql: 'UPDATE utilizadores SET cofre = ?, cofre_sal = ?, cofre_iv = ? WHERE id = ?', bind: [...cofre, id] });
         }
       } else {
         base.exec({
-          sql: 'INSERT INTO utilizadores(id, nome, perfil, pin_hash, pin_sal) VALUES (?, ?, ?, ?, ?)',
-          bind: [crypto.randomUUID(), limpo, perfil, novo.resumo, novo.sal],
+          sql: 'INSERT INTO utilizadores(id, nome, perfil, cofre, cofre_sal, cofre_iv) VALUES (?, ?, ?, ?, ?, ?)',
+          bind: [crypto.randomUUID(), limpo, perfil, ...cofre],
         });
       }
-      if (!base.selectValue("SELECT count(*) FROM utilizadores WHERE perfil = 'admin' AND ativo = 1")) {
-        throw new ErroApp('perfil', 'Tem de haver sempre um Secretário ativo.');
+      if (!base.selectValue("SELECT count(*) FROM utilizadores WHERE perfil = 'admin' AND ativo = 1 AND cofre IS NOT NULL")) {
+        throw new ErroApp('perfil', 'Tem de haver sempre um Secretário que possa entrar.');
       }
     });
+    await guardarEntradas();
     if (id === sessao.id) sessao = { id, nome: limpo, perfil };
     return sessao;
   },
@@ -426,6 +493,9 @@ const comandos = {
         bind: [destino, migrada ? 1 : 0],
       });
       if (ativa) pool.unlink(ativa);
+      // Os cofres do backup guardam a palavra-passe dele. Se for outra, deixam de servir aqui.
+      if (senha !== senhaAtual) base.exec('UPDATE utilizadores SET cofre = NULL, cofre_sal = NULL, cofre_iv = NULL');
+      await guardarEntradas();
     } catch (e) {
       if (primeiraVez) limpar();
       throw e;

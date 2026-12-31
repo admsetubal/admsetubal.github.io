@@ -37,7 +37,7 @@ export const criar = (senha) => pedir('criar', { senha });
 export const abrir = (senha) => pedir('abrir', { senha });
 export const fechar = () => pedir('fechar');
 export const pessoas = () => pedir('pessoas');
-export const entrar = (id, pin) => pedir('entrar', { id, pin });
+export const entrar = (id, senha) => pedir('entrar', { id, senha });
 export const bloquear = () => pedir('bloquear');
 export const inspecionar = (bytes, senha) => pedir('inspecionar', { bytes, senha });
 export const consultar = (sql, valores) => pedir('consultar', { sql, valores });
@@ -54,8 +54,8 @@ async function mudar(comando, dados) {
 }
 
 export const alterar = (...instrucoes) => mudar('alterar', { instrucoes });
-export const criarPrimeiraPessoa = (nome, pin) => mudar('criarPrimeiraPessoa', { nome, pin });
-export const recuperarPin = (id, senha, pin) => mudar('recuperarPin', { id, senha, pin });
+export const criarPrimeiraPessoa = (nome, senha) => mudar('criarPrimeiraPessoa', { nome, senha });
+export const recuperarSenha = (id, mestra, senha) => mudar('recuperarSenha', { id, mestra, senha });
 export const guardarPessoa = (dados) => mudar('guardarPessoa', dados);
 
 /** Chama a função sempre que os dados mudam. */

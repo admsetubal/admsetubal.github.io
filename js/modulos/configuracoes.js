@@ -11,7 +11,7 @@ const CAMPOS = [
   ['telefone', 'Telefone', 'tel'], ['pastor_nome', 'Nome do pastor', 'text'],
 ];
 
-async function seccaoIgreja(aoGuardar) {
+async function seccaoIgreja() {
   const igreja = await obterIgreja();
   return el('section', {},
     el('h2', {}, 'Dados da igreja'),
@@ -22,15 +22,14 @@ async function seccaoIgreja(aoGuardar) {
       if (!dados.nome) throw new Error('Escreva o nome da igreja.');
       await guardarIgreja(dados);
       avisar('Dados guardados.');
-      await aoGuardar();
     }));
 }
 
 let aberta = 'igreja';
 
-export async function ecraConfiguracoes(irPara, { aoGuardarIgreja, aoMudarSessao }) {
+export async function ecraConfiguracoes(irPara, { aoMudarSessao }) {
   const partes = {
-    igreja: ['Igreja', () => seccaoIgreja(aoGuardarIgreja)],
+    igreja: ['Igreja', () => seccaoIgreja()],
     pessoas: ['Pessoas', () => seccaoPessoas(aoMudarSessao)],
     ...Object.fromEntries(Object.entries(LISTAS).map(([chave, l]) => [chave, [l.nome, () => seccaoLista(chave)]])),
     anuncio: ['Anúncio de visitantes', seccaoAnuncio],

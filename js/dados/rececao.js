@@ -4,9 +4,9 @@
  */
 import { carimbo, hoje } from '../nucleo/datas.js';
 import { fechar } from '../nucleo/envelope.js';
-import { simplificar } from '../nucleo/texto.js';
 import * as armario from './armario.js';
 import * as drive from './google_drive.js';
+import { chave } from './repositorio_visitantes.js';
 
 const JANELA = 90;
 
@@ -57,8 +57,7 @@ const recuar = (iso, dias) => {
 };
 
 async function marcar(v) {
-  const chave = v.telefone ? `t:${v.telefone}` : `n:${simplificar(v.nome)}`;
-  const m = await crypto.subtle.sign('HMAC', estado.marca, new TextEncoder().encode(chave));
+  const m = await crypto.subtle.sign('HMAC', estado.marca, new TextEncoder().encode(chave(v)));
   return btoa(String.fromCharCode(...new Uint8Array(m)));
 }
 
@@ -82,6 +81,7 @@ export async function deHoje() {
   await limpar();
   const dia = hoje();
   return Promise.all(estado.visitas.filter((v) => v.data_visita === dia).map(async (v) => {
+    if (v.tipo === 'igreja') return { ...v };
     const marca = await marcar(v);
     const antes = estado.memoria.filter((m) => m.marca === marca && m.dia < dia).length;
     return { ...v, vez: antes + 1 };
@@ -89,6 +89,7 @@ export async function deHoje() {
 }
 
 async function lembrar(v) {
+  if (v.tipo === 'igreja') return;
   const marca = await marcar(v);
   estado.memoria = estado.memoria.filter((m) => m.id !== v.id);
   // Duas inscrições no mesmo dia contam como uma visita.
@@ -97,7 +98,19 @@ async function lembrar(v) {
   }
 }
 
-export async function guardar(dados) {
+/** Guarda todos os registos de uma vez. */
+export async function guardar(lista) {
+  const anteriores = structuredClone({ visitas: estado.visitas, memoria: estado.memoria });
+  try {
+    for (const dados of lista) await juntar(dados);
+    await gravar();
+  } catch (e) {
+    Object.assign(estado, anteriores);
+    throw e;
+  }
+}
+
+async function juntar(dados) {
   const antiga = estado.visitas.find((v) => v.id === dados.id);
   if (antiga?.enviada) throw new Error('Este visitante já foi enviado. Peça à secretaria para o corrigir.');
   const visita = {
@@ -110,7 +123,6 @@ export async function guardar(dados) {
   await lembrar(visita);
   if (antiga) estado.visitas[estado.visitas.indexOf(antiga)] = visita;
   else estado.visitas.push(visita);
-  await gravar();
 }
 
 export async function apagar(id) {

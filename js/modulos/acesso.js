@@ -21,6 +21,7 @@ export const campoSenha = (id, nome, novo) => el('div', {},
 function formulario(campos, botao, acao) {
   const erro = el('p', { class: 'erro', role: 'alert', hidden: true });
   const enviar = el('button', { class: 'principal' }, botao);
+  let nome = botao;
   const form = el('form', { novalidate: true }, campos, erro, el('div', { class: 'acoes' }, enviar));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -36,9 +37,11 @@ function formulario(campos, botao, acao) {
       if (e.codigo === 'incompleta') setTimeout(() => location.reload(), 2500);
     } finally {
       enviar.disabled = false;
-      enviar.textContent = botao;
+      enviar.textContent = nome;
     }
   });
+  /** Muda o texto do botão principal. */
+  form.nomear = (novo) => { nome = novo; if (!enviar.disabled) enviar.textContent = novo; };
   return form;
 }
 

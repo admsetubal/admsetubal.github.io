@@ -10,7 +10,7 @@ import { arrumar, arrumarNome } from '../nucleo/texto.js';
 
 const LOCAL = '/aparelho.db';
 const BASES = ['/igreja-a.db', '/igreja-b.db'];
-const ESQUEMA = 6;
+const ESQUEMA = 7;
 const ESQUEMA_LOCAL = 2;
 const MINIMO_SENHA = 10;
 const PERFIS = ['admin', 'lideranca'];
@@ -304,11 +304,13 @@ const curto = (t, max) => (typeof t === 'string' ? t.slice(0, max).trim() : '') 
 
 /** Não confia no que chega do Drive: aproveita só o que tem a forma certa. */
 function visitaDoTablet(v) {
-  const nome = arrumarNome(curto(v?.nome, 120) ?? '');
+  const igreja = v?.tipo === 'igreja';
+  const nome = igreja ? arrumar(curto(v.nome, 120)) : arrumarNome(curto(v?.nome, 120) ?? '');
   if (!/^[0-9a-f-]{36}$/.test(v?.id) || !nome || !DATA.test(v.data_visita)) return null;
   return [
     v.id, nome, /^\d{8,15}$/.test(v.telefone) ? v.telefone : null, v.data_visita,
-    arrumarNome(curto(v.convidado_por, 120) ?? '') || null, curto(v.observacoes, 2000), v.autoriza_anuncio ? 1 : 0,
+    arrumarNome(curto(v.convidado_por, 120) ?? '') || null, curto(v.observacoes, 2000), igreja || v.autoriza_anuncio ? 1 : 0,
+    igreja ? 'igreja' : 'pessoa', igreja ? arrumarNome(curto(v.representante, 120) ?? '') || null : null,
     /^[\d-]{10} [\d:]{8}$/.test(v.criado_em) ? v.criado_em : null,
   ];
 }
@@ -469,7 +471,7 @@ const comandos = {
       for (const v of visitas) {
         base.exec({
           sql: `INSERT OR IGNORE INTO visitantes(id, nome, telefone, data_visita, convidado_por, observacoes,
-                autoriza_anuncio, criado_em, lote_id) VALUES (?, ?, ?, ?, ?, ?, ?, coalesce(?, datetime('now')), ?)`,
+                autoriza_anuncio, tipo, representante, criado_em, lote_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, coalesce(?, datetime('now')), ?)`,
           bind: [...v, id],
         });
         novas += base.changes();

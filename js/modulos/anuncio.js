@@ -1,16 +1,35 @@
 import { entraNoAnuncio } from '../dados/repositorio_visitantes.js';
 import { dataCurta } from '../nucleo/datas.js';
-import { el } from '../nucleo/dom.js';
+import { avisar, el } from '../nucleo/dom.js';
 import { ligacaoWhatsApp, mostrar as mostrarTelefone } from '../nucleo/telefones.js';
 
-/** Só leva o nome e quem convidou, de quem aceitou e ainda não veio três vezes. */
+/** As igrejas primeiro, com quem as representa. Das pessoas, só quem aceitou e ainda não veio três vezes. */
 export function textoAnuncio(corpo, dia, visitas) {
-  const lista = visitas.filter(entraNoAnuncio)
-    .map((v) => `• ${v.nome}${v.convidado_por ? ` (convite de ${v.convidado_por})` : ''}`).join('\n');
+  const entram = visitas.filter(entraNoAnuncio);
+  const igrejas = entram.filter((v) => v.tipo === 'igreja')
+    .map((v) => `• ${v.nome}${v.representante ? `, representada por ${v.representante}` : ''}`);
+  const pessoas = entram.filter((v) => v.tipo !== 'igreja')
+    .map((v) => `• ${v.nome}${v.convidado_por ? ` (convite de ${v.convidado_por})` : ''}`);
+  const lista = [igrejas, pessoas].filter((l) => l.length).map((l) => l.join('\n')).join('\n\n');
   return corpo.replaceAll('{data}', () => dataCurta(dia)).replaceAll('{lista}', () => lista);
 }
 
-/** Mostra a mensagem do dia, para conferir e enviar pelo WhatsApp. */
+/** O Telegram não usa os asteriscos do WhatsApp para o negrito. */
+const semNegrito = (t) => t.replace(/\*([^*\n]+)\*/g, '$1');
+
+/** Abre a partilha do aparelho, onde se escolhe o Telegram. Sem ela, copia a mensagem. */
+async function partilhar(mensagem) {
+  const text = semNegrito(mensagem);
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    avisar('Mensagem copiada. Abra o Telegram e cole-a na conversa.');
+  } catch { avisar('Não foi possível partilhar. Selecione a mensagem e copie-a.', true); }
+}
+
+/** Mostra a mensagem do dia, para conferir e enviar pelo WhatsApp ou pelo Telegram. */
 export function abrirAnuncio({ corpo, telefone }, dia, visitas) {
   const texto = el('textarea', { id: 'texto-anuncio', rows: '9' });
   texto.value = textoAnuncio(corpo, dia, visitas);
@@ -31,8 +50,9 @@ export function abrirAnuncio({ corpo, telefone }, dia, visitas) {
     ].filter(Boolean).join(' e '), '.'),
     el('div', {}, el('label', { for: 'texto-anuncio' }, 'Mensagem'), texto),
     el('div', { class: 'acoes' },
-      telefone && enviar(telefone, `Enviar para ${mostrarTelefone(telefone)}`, true),
-      enviar(null, 'Escolher contacto ou grupo', !telefone),
+      telefone && enviar(telefone, `WhatsApp para ${mostrarTelefone(telefone)}`, true),
+      enviar(null, telefone ? 'Outro contacto ou grupo no WhatsApp' : 'WhatsApp', !telefone),
+      el('button', { type: 'button', onclick: () => partilhar(texto.value) }, 'Telegram'),
       el('button', { type: 'button', onclick: () => caixa.close() }, 'Fechar')));
   caixa.addEventListener('close', () => caixa.remove());
   document.body.append(caixa);

@@ -1,10 +1,13 @@
 import { simplificar } from '../nucleo/texto.js';
 import { alterar, consultar } from './base.js';
 
-const CAMPOS = ['nome', 'telefone', 'data_visita', 'convidado_por', 'observacoes', 'autoriza_anuncio'];
+const CAMPOS = ['tipo', 'nome', 'representante', 'telefone', 'data_visita', 'convidado_por', 'observacoes', 'autoriza_anuncio'];
 
-/** A mesma pessoa reconhece-se pelo telefone; sem ele, pelo nome. */
-const chave = (v) => (v.telefone ? `t:${v.telefone}` : `n:${simplificar(v.nome)}`);
+/**
+ * A mesma pessoa reconhece-se pelo telefone e pelo primeiro nome, porque uma família pode dar
+ * o mesmo número. Sem telefone, reconhece-se pelo nome todo.
+ */
+export const chave = (v) => (v.telefone ? `t:${v.telefone}:${simplificar(v.nome).split(' ')[0]}` : `n:${simplificar(v.nome)}`);
 
 const JANELA = 90;
 export const MAX_ANUNCIOS = 2;
@@ -26,14 +29,18 @@ function contarVezes(visitas) {
   }
 }
 
-export const entraNoAnuncio = (v) => !!v.autoriza_anuncio && v.vez <= MAX_ANUNCIOS;
+/** As igrejas são sempre anunciadas; a regra das três visitas é só para pessoas. */
+export const entraNoAnuncio = (v) => v.tipo === 'igreja' || (!!v.autoriza_anuncio && v.vez <= MAX_ANUNCIOS);
 
 export async function visitasDoMes(anoMes) {
   const todas = await consultar(`SELECT * FROM visitantes WHERE data_visita > ? AND data_visita < ?
     ORDER BY data_visita, criado_em, rowid`, [recuar(`${anoMes}-01`, JANELA), `${anoMes}-99`]);
-  contarVezes(todas);
-  const visitas = todas.filter((v) => v.data_visita.startsWith(anoMes)).reverse();
+  const pessoas = todas.filter((v) => v.tipo !== 'igreja');
+  contarVezes(pessoas);
+  const doMes = (lista) => lista.filter((v) => v.data_visita.startsWith(anoMes)).reverse();
+  const visitas = doMes(pessoas);
   return {
+    igrejas: doMes(todas.filter((v) => v.tipo === 'igreja')),
     visitas,
     pessoas: new Set(visitas.map(chave)).size,
     membros: new Set(visitas.filter((v) => v.membro_id).map(chave)).size,
@@ -44,20 +51,32 @@ export async function visitasDoMes(anoMes) {
 export async function visitasAnteriores({ id, nome, telefone, data_visita: dia }) {
   const alvo = chave({ nome, telefone });
   return (await consultar(`SELECT id, nome, telefone, data_visita FROM visitantes
-    WHERE data_visita > ? AND data_visita <= ? ORDER BY data_visita DESC`, [recuar(dia, JANELA), dia]))
+    WHERE tipo = 'pessoa' AND data_visita > ? AND data_visita <= ? ORDER BY data_visita DESC`, [recuar(dia, JANELA), dia]))
     .filter((v) => v.id !== id && chave(v) === alvo);
 }
 
 export const obterVisitante = (id) => consultar('SELECT * FROM visitantes WHERE id = ?', [id]).then(([v]) => v);
 
-export function guardarVisitante(dados) {
-  const valores = CAMPOS.map((c) => dados[c] ?? null);
-  return alterar(dados.id
-    ? { sql: `UPDATE visitantes SET ${CAMPOS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, valores: [...valores, dados.id] }
-    : {
-      sql: `INSERT INTO visitantes(id, ${CAMPOS.join(', ')}) VALUES (?, ${CAMPOS.map(() => '?').join(', ')})`,
-      valores: [crypto.randomUUID(), ...valores],
-    });
+/** Guarda todos ou nenhum. */
+export function guardarVisitantes(lista) {
+  return alterar(...lista.map((dados) => {
+    const valores = CAMPOS.map((c) => dados[c] ?? null);
+    return dados.id
+      ? { sql: `UPDATE visitantes SET ${CAMPOS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, valores: [...valores, dados.id] }
+      : {
+        sql: `INSERT INTO visitantes(id, ${CAMPOS.join(', ')}) VALUES (?, ${CAMPOS.map(() => '?').join(', ')})`,
+        valores: [crypto.randomUUID(), ...valores],
+      };
+  }));
+}
+
+/** As outras visitas por ligar que são da mesma pessoa. */
+export async function outrasVisitas(id) {
+  const [v] = await consultar('SELECT id, nome, telefone FROM visitantes WHERE id = ?', [id]);
+  if (!v?.telefone) return [];
+  return (await consultar(`SELECT id, nome, telefone FROM visitantes
+    WHERE tipo = 'pessoa' AND membro_id IS NULL AND telefone = ? AND id <> ?`, [v.telefone, id]))
+    .filter((o) => chave(o) === chave(v)).map((o) => o.id);
 }
 
 export const apagarVisitante = (id) => alterar({ sql: 'DELETE FROM visitantes WHERE id = ?', valores: [id] });

@@ -210,3 +210,24 @@ fieldset .acoes .opcao input { margin: 0; }
 .pagina-texto { max-width: 42rem; margin: 0 auto; }
 .pagina-texto h2 { margin-top: 2rem; }
 .pagina-texto h2 + p { margin-top: .5rem; }
+
+/* Registo de visitantes: várias pessoas de uma vez, ou uma igreja */
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.parte { display: grid; gap: 1.125rem; }
+.modos { display: grid; grid-template-columns: 1fr 1fr; }
+.modos button { min-height: 3rem; border-radius: 4px 0 0 4px; }
+.modos button + button { border-left: 0; border-radius: 0 4px 4px 0; }
+.modos button[aria-pressed=true], .modos button[aria-pressed=true]:hover:not(:disabled) { background: var(--pano); color: #fff; }
+.pessoas { display: grid; gap: 1rem; }
+.pessoa { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto; gap: .375rem .75rem; align-items: end; }
+.pessoa .mais { width: 3rem; padding: 0; font-size: 1.5rem; line-height: 1; }
+.pessoa .mais:not(.principal) { border-color: #6d8799; color: var(--tinta-leve); }
+.pessoa .nota { grid-column: 1 / -1; }
+.pessoa + .pessoa label:not(.opcao) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rececao .pessoa .mais { width: 3.25rem; min-height: 3.25rem; }
+@media (max-width: 560px) {
+  .pessoa { grid-template-columns: minmax(0, 1fr) auto; }
+  .pessoa > div:first-child { grid-column: 1 / -1; }
+  .pessoa + .pessoa { border-top: 1px solid var(--pauta); padding-top: 1rem; }
+  .pessoa + .pessoa label:not(.opcao) { position: static; width: auto; height: auto; clip-path: none; }
+}

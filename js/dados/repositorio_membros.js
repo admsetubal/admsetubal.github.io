@@ -1,5 +1,6 @@
 import { simplificar } from '../nucleo/texto.js';
 import { alterar, consultar } from './base.js';
+import { outrasVisitas } from './repositorio_visitantes.js';
 
 export const ESTADOS = {
   ativo: 'Ativo', inativo: 'Inativo / Ausente', congregando: 'Congregando', experiencia: 'Em Experiência',
@@ -105,11 +106,9 @@ export async function guardarMembro(dados) {
   else if (dados.foto) passos.push({ sql: 'INSERT OR REPLACE INTO membro_fotos VALUES (?, ?)', valores: [id, dados.foto] });
   if (dados.visitanteId) {
     // As outras visitas da mesma pessoa, pelo telefone, ficam também ligadas à ficha.
-    passos.push({
-      sql: `UPDATE visitantes SET membro_id = ?, convertido_em = datetime('now')
-        WHERE id = ? OR (membro_id IS NULL AND telefone IS NOT NULL AND telefone = (SELECT telefone FROM visitantes WHERE id = ?))`,
-      valores: [id, dados.visitanteId, dados.visitanteId],
-    });
+    for (const visita of [dados.visitanteId, ...await outrasVisitas(dados.visitanteId)]) {
+      passos.push({ sql: "UPDATE visitantes SET membro_id = ?, convertido_em = datetime('now') WHERE id = ?", valores: [id, visita] });
+    }
   }
   await alterar(...passos);
   return id;

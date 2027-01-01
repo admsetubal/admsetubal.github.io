@@ -1,5 +1,5 @@
 /* Guarda os ficheiros da app para ela abrir sem internet. Não toca nos dados. */
-const VERSAO = 'ce84a796c474';
+const VERSAO = '1ffcaedec11b';
 const FICHEIROS = [
   "./",
   "css/estilo.css",
@@ -32,6 +32,7 @@ const FICHEIROS = [
   "js/modulos/configuracoes.js",
   "js/modulos/copias_drive.js",
   "js/modulos/entrada.js",
+  "js/modulos/ficha_visitante.js",
   "js/modulos/inicio.js",
   "js/modulos/listas.js",
   "js/modulos/membros.js",
@@ -59,6 +60,7 @@ const FICHEIROS = [
   "sql/base_v4.sql",
   "sql/base_v5.sql",
   "sql/base_v6.sql",
+  "sql/base_v7.sql",
   "sql/local_v1.sql",
   "sql/local_v2.sql"
 ];

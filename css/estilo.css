@@ -199,3 +199,14 @@ a.botao.principal:hover { background: var(--pano-escuro); }
 fieldset .acoes .opcao { align-items: center; min-height: 2.75rem; }
 fieldset .acoes .opcao input { margin: 0; }
 .copias:empty { display: none; }
+
+/* Tablet da receção */
+.rececao { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.rececao header { background: var(--pano); color: #fff; padding: .75rem 1.5rem; display: flex; align-items: center; gap: 1rem; font-size: 1.25rem; }
+.rececao header img { width: auto; height: 3.5rem; }
+.rececao main { font-size: 1.1875rem; display: grid; align-content: start; gap: 2rem; }
+.rececao input:not([type=checkbox]), .rececao main .acoes > button { min-height: 3.25rem; }
+.passos { margin: 0; padding-left: 1.5rem; display: grid; gap: .375rem; }
+.pagina-texto { max-width: 42rem; margin: 0 auto; }
+.pagina-texto h2 { margin-top: 2rem; }
+.pagina-texto h2 + p { margin-top: .5rem; }

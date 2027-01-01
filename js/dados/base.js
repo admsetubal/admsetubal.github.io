@@ -57,6 +57,8 @@ async function mudar(comando, dados) {
 export const alterar = (...instrucoes) => mudar('alterar', { instrucoes });
 export const criarPrimeiraPessoa = (nome, senha) => mudar('criarPrimeiraPessoa', { nome, senha });
 export const recuperarSenha = (id, mestra, senha) => mudar('recuperarSenha', { id, mestra, senha });
+export const chaveRececao = () => pedir('chaveRececao');
+export const receberLote = (dados) => mudar('receberLote', dados);
 export const guardarPessoa = (dados) => mudar('guardarPessoa', dados);
 
 /** Chama a função sempre que os dados mudam. */

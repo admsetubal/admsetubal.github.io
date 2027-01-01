@@ -1,49 +1,16 @@
+import * as drive from '../dados/google_drive.js';
 import { MAX_ANUNCIOS, apagarVisitante, entraNoAnuncio, guardarVisitante, obterAnuncio, visitasAnteriores, visitasDoMes } from '../dados/repositorio_visitantes.js';
 import { dataCurta, hoje, nomeMes } from '../nucleo/datas.js';
 import { avisar, el, perguntar } from '../nucleo/dom.js';
 import { podeSair, vigiar } from '../nucleo/rascunho.js';
 import { podeGerir } from '../nucleo/sessao.js';
-import { ligacaoWhatsApp, mostrar as mostrarTelefone, normalizar } from '../nucleo/telefones.js';
+import { mostrar as mostrarTelefone, normalizar } from '../nucleo/telefones.js';
 import { arrumar, arrumarNome } from '../nucleo/texto.js';
 import { formulario } from './acesso.js';
+import { abrirAnuncio } from './anuncio.js';
+import { receberVisitantes } from './receber.js';
 
 let mes = null;
-
-/** Só leva o nome e quem convidou, de quem aceitou e ainda não veio três vezes. */
-export function textoAnuncio(corpo, dia, visitas) {
-  const lista = visitas.filter(entraNoAnuncio)
-    .map((v) => `• ${v.nome}${v.convidado_por ? ` (convite de ${v.convidado_por})` : ''}`).join('\n');
-  return corpo.replaceAll('{data}', () => dataCurta(dia)).replaceAll('{lista}', () => lista);
-}
-
-async function abrirAnuncio(dia, visitas) {
-  const { corpo, telefone } = await obterAnuncio();
-  const texto = el('textarea', { id: 'texto-anuncio', rows: '9' });
-  texto.value = textoAnuncio(corpo, dia, visitas);
-  const recusaram = visitas.filter((v) => !v.autoriza_anuncio).length;
-  const repetidos = visitas.filter((v) => v.autoriza_anuncio && !entraNoAnuncio(v)).length;
-  const enviar = (numero, nome, principal) => el('a', {
-    class: principal ? 'botao principal' : 'botao',
-    target: '_blank',
-    rel: 'noopener noreferrer',
-    href: ligacaoWhatsApp(numero, texto.value),
-    onclick: (e) => { e.currentTarget.href = ligacaoWhatsApp(numero, texto.value); },
-  }, nome);
-  const caixa = el('dialog', { 'aria-labelledby': 'dlg-anuncio' },
-    el('h2', { id: 'dlg-anuncio' }, `Anúncio de ${dataCurta(dia)}`),
-    (recusaram > 0 || repetidos > 0) && el('p', { class: 'leve' }, 'Ficaram de fora: ', [
-      recusaram > 0 && `${recusaram} por não aceitar ser anunciado`,
-      repetidos > 0 && `${repetidos} por já ter vindo três vezes ou mais`,
-    ].filter(Boolean).join(' e '), '.'),
-    el('div', {}, el('label', { for: 'texto-anuncio' }, 'Mensagem'), texto),
-    el('div', { class: 'acoes' },
-      telefone && enviar(telefone, `Enviar para ${mostrarTelefone(telefone)}`, true),
-      enviar(null, 'Escolher contacto ou grupo', !telefone),
-      el('button', { type: 'button', onclick: () => caixa.close() }, 'Fechar')));
-  caixa.addEventListener('close', () => caixa.remove());
-  document.body.append(caixa);
-  caixa.showModal();
-}
 
 export async function ecraVisitantes(ir) {
   mes ??= hoje().slice(0, 7);
@@ -171,13 +138,29 @@ export async function ecraVisitantes(ir) {
         el('div', { class: 'cabeca-dia' },
           el('h3', {}, dataCurta(dia)),
           doDia.some(entraNoAnuncio)
-            ? el('button', { type: 'button', onclick: () => abrirAnuncio(dia, [...doDia].reverse()).catch((e) => avisar(e.message, true)) }, 'Enviar para anúncio')
+            ? el('button', { type: 'button', onclick: () => obterAnuncio().then((a) => abrirAnuncio(a, dia, [...doDia].reverse())).catch((e) => avisar(e.message, true)) }, 'Enviar para anúncio')
             : el('span', { class: 'leve' }, 'Ninguém para anunciar')),
         el('ul', { class: 'linhas lista' }, doDia.map(linha)));
     }));
   }
 
+  const receber = async (ev) => {
+    const botao = ev.target;
+    botao.disabled = true;
+    try {
+      const { novos, falhas, mes: ultimo } = await receberVisitantes();
+      if (ultimo) mes = ultimo;
+      await desenharMes();
+      avisar(falhas ? `${novos} recebidos. ${falhas} ${falhas === 1 ? 'envio não abriu' : 'envios não abriram'}: foram feitos para outra base.`
+        : novos ? `${novos} ${novos === 1 ? 'visitante recebido' : 'visitantes recebidos'} do tablet.` : 'Não há visitantes novos no tablet.', falhas > 0);
+    } catch (e) { avisar(e.message, true); }
+    botao.disabled = false;
+  };
+
   if (podeGerir()) ficha(null);
   await desenharMes();
-  return [podeGerir() && zonaFicha, zonaMes];
+  return [
+    podeGerir() && drive.conta() && el('div', { class: 'acoes' }, el('button', { type: 'button', onclick: receber }, 'Receber visitantes do tablet')),
+    podeGerir() && zonaFicha, zonaMes,
+  ];
 }

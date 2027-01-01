@@ -1,6 +1,7 @@
 import * as base from './dados/base.js';
 import * as drive from './dados/google_drive.js';
 import * as pasta from './dados/pasta_backup.js';
+import * as rececao from './dados/rececao.js';
 import { ecraAbrir, ecraBloqueado, ecraPrimeiraVez } from './modulos/acesso.js';
 import { ecraBackup } from './modulos/backup.js';
 import * as servico from './modulos/backup_servico.js';
@@ -8,6 +9,7 @@ import { ecraCadastro } from './modulos/cadastro.js';
 import { ecraConfiguracoes } from './modulos/configuracoes.js';
 import { ecraInicio } from './modulos/inicio.js';
 import { ecraEntrar, ecraPrimeiraPessoa } from './modulos/entrada.js';
+import { ecraAtivarRececao, ecraRececao } from './modulos/rececao.js';
 import { avisar, el, perguntar } from './nucleo/dom.js';
 import { haRascunho, largar, podeSair } from './nucleo/rascunho.js';
 import * as sessao from './nucleo/sessao.js';
@@ -247,12 +249,18 @@ async function arrancar() {
     mostrar(ecraBloqueado('A app já está aberta', 'Feche a outra janela ou separador e tente de novo.'));
     return;
   }
+  await drive.carregar();
+  if (await rececao.carregar()) {
+    mostrar(ecraRececao());
+    return;
+  }
   base.iniciar();
   await pasta.carregar();
-  await drive.carregar();
   if (drive.conta() && navigator.onLine) drive.preparar().catch(() => {});
   const { existe } = await base.estado();
-  if (!existe) mostrar(ecraPrimeiraVez(identificar));
+  const primeiraVez = () => mostrar(ecraPrimeiraVez(identificar,
+    () => mostrar(ecraAtivarRececao(() => mostrar(ecraRececao()), primeiraVez))));
+  if (!existe) primeiraVez();
   else if ((await base.pessoas()).length) mostrar(await ecraEntrar(entrar));
   else mostrar(ecraAbrir(identificar));
 }

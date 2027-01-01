@@ -56,7 +56,7 @@ export function ecraAbrir(aoEntrar) {
   return ecra;
 }
 
-export function ecraPrimeiraVez(aoEntrar) {
+export function ecraPrimeiraVez(aoEntrar, aoEscolherTablet) {
   const zona = el('div');
 
   const mostrarCriar = () => zona.replaceChildren(capa(
@@ -71,7 +71,8 @@ export function ecraPrimeiraVez(aoEntrar) {
       await base.criar(f.senha.value);
       await aoEntrar();
     }),
-    el('button', { type: 'button', class: 'ligacao', onclick: mostrarRecuperar }, 'Já tenho um backup para recuperar')));
+    el('button', { type: 'button', class: 'ligacao', onclick: mostrarRecuperar }, 'Já tenho um backup para recuperar'),
+    drive.configurado() && el('button', { type: 'button', class: 'ligacao', onclick: aoEscolherTablet }, 'Este é o tablet da receção')));
 
   const mostrarDrive = () => {
     const cartao = el('div', { class: 'copias' });

@@ -5,6 +5,7 @@ import { formulario } from './acesso.js';
 import { seccaoAnuncio } from './anuncio_config.js';
 import { seccaoLista } from './listas.js';
 import { seccaoPessoas } from './pessoas.js';
+import { seccaoTablet } from './tablet_config.js';
 
 const CAMPOS = [
   ['nome', 'Nome da igreja', 'text'], ['morada', 'Morada', 'text'],
@@ -33,6 +34,7 @@ export async function ecraConfiguracoes(irPara, { aoMudarSessao }) {
     pessoas: ['Pessoas', () => seccaoPessoas(aoMudarSessao)],
     ...Object.fromEntries(Object.entries(LISTAS).map(([chave, l]) => [chave, [l.nome, () => seccaoLista(chave)]])),
     anuncio: ['Anúncio de visitantes', seccaoAnuncio],
+    tablet: ['Tablet da receção', seccaoTablet],
   };
   const zona = el('div');
   let pedido = 0;

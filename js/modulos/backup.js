@@ -91,7 +91,7 @@ export async function ecraBackup(irPara, aoRestaurar) {
       el('span', { class: `estado ${bom ? 'bom' : 'atencao'}` }, bom ? 'Passou' : 'Falhou'));
     resultado.replaceChildren(el('ul', { class: 'linhas' },
       l('Dados cifrados', v.cifrada), l('Base sem danos', v.integra),
-      l('Ligações entre registos', v.relacoes), l('26 tabelas presentes', v.tabelas === 26)));
+      l('Ligações entre registos', v.relacoes), l('27 tabelas presentes', v.tabelas === 27)));
   };
 
   return [

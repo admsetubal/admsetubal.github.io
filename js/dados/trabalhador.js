@@ -5,11 +5,12 @@
  *    ficheiro que não está em uso e só no fim troca, para nunca ficar a meio.
  */
 import iniciarSqlite from '../../lib/sqlite3mc/sqlite3.js';
-import { arrumarNome } from '../nucleo/texto.js';
+import { abrir as abrirEnvelope, criarPar } from '../nucleo/envelope.js';
+import { arrumar, arrumarNome } from '../nucleo/texto.js';
 
 const LOCAL = '/aparelho.db';
 const BASES = ['/igreja-a.db', '/igreja-b.db'];
-const ESQUEMA = 5;
+const ESQUEMA = 6;
 const ESQUEMA_LOCAL = 2;
 const MINIMO_SENHA = 10;
 const PERFIS = ['admin', 'lideranca'];
@@ -298,6 +299,20 @@ function iniciarSessao({ id, nome, perfil }) {
   return sessao;
 }
 
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
+const curto = (t, max) => (typeof t === 'string' ? t.slice(0, max).trim() : '') || null;
+
+/** Não confia no que chega do Drive: aproveita só o que tem a forma certa. */
+function visitaDoTablet(v) {
+  const nome = arrumarNome(curto(v?.nome, 120) ?? '');
+  if (!/^[0-9a-f-]{36}$/.test(v?.id) || !nome || !DATA.test(v.data_visita)) return null;
+  return [
+    v.id, nome, /^\d{8,15}$/.test(v.telefone) ? v.telefone : null, v.data_visita,
+    arrumarNome(curto(v.convidado_por, 120) ?? '') || null, curto(v.observacoes, 2000), v.autoriza_anuncio ? 1 : 0,
+    /^[\d-]{10} [\d:]{8}$/.test(v.criado_em) ? v.criado_em : null,
+  ];
+}
+
 const semAcento = (t) => t.normalize('NFC').toLocaleLowerCase('pt-PT');
 
 const comandos = {
@@ -418,6 +433,49 @@ const comandos = {
     await guardarEntradas();
     if (id === sessao.id) sessao = { id, nome: limpo, perfil };
     return sessao;
+  },
+
+  /** A chave pública do tablet. A privada nunca sai desta base. */
+  async chaveRececao() {
+    exigirGestao();
+    const guardada = base.selectValue('SELECT publica FROM chave_rececao WHERE id = 1');
+    if (guardada) return JSON.parse(guardada);
+    const { publica, privada } = await criarPar();
+    marcarAlteracao();
+    base.exec({
+      sql: 'INSERT INTO chave_rececao(id, publica, privada) VALUES (1, ?, ?)',
+      bind: [JSON.stringify(publica), JSON.stringify(privada)],
+    });
+    return publica;
+  },
+
+  /** Junta à base um envio do tablet. O mesmo envio, ou a mesma visita, nunca entra duas vezes. */
+  async receberLote({ id, ficheiro, bytes }) {
+    exigirGestao();
+    if (base.selectValue('SELECT count(*) FROM lotes_visitantes WHERE id = ?', [id])) return 0;
+    const privada = base.selectValue('SELECT privada FROM chave_rececao WHERE id = 1');
+    let lote;
+    try { lote = await abrirEnvelope(JSON.parse(privada), bytes); } catch {
+      throw new ErroApp('lote', 'Este envio foi feito para outra base e não abre aqui.');
+    }
+    const visitas = (Array.isArray(lote.visitas) ? lote.visitas : []).map(visitaDoTablet).filter(Boolean);
+    marcarAlteracao();
+    let novas = 0;
+    base.transaction(() => {
+      base.exec({
+        sql: 'INSERT INTO lotes_visitantes(id, dispositivo_id, ficheiro, total) VALUES (?, ?, ?, ?)',
+        bind: [id, curto(lote.dispositivo, 60) ?? 'desconhecido', `${ficheiro} (${id})`, visitas.length],
+      });
+      for (const v of visitas) {
+        base.exec({
+          sql: `INSERT OR IGNORE INTO visitantes(id, nome, telefone, data_visita, convidado_por, observacoes,
+                autoriza_anuncio, criado_em, lote_id) VALUES (?, ?, ?, ?, ?, ?, ?, coalesce(?, datetime('now')), ?)`,
+          bind: [...v, id],
+        });
+        novas += base.changes();
+      }
+    });
+    return novas;
   },
 
   /** Diz o que está dentro de um backup, sem mexer nos dados atuais. */

@@ -1,5 +1,5 @@
 /* Guarda os ficheiros da app para ela abrir sem internet. Não toca nos dados. */
-const VERSAO = '3b9b6d5e689a';
+const VERSAO = 'ce84a796c474';
 const FICHEIROS = [
   "./",
   "css/estilo.css",
@@ -15,6 +15,7 @@ const FICHEIROS = [
   "js/dados/base.js",
   "js/dados/google_drive.js",
   "js/dados/pasta_backup.js",
+  "js/dados/rececao.js",
   "js/dados/repositorio_igreja.js",
   "js/dados/repositorio_inicio.js",
   "js/dados/repositorio_listas.js",
@@ -23,6 +24,7 @@ const FICHEIROS = [
   "js/dados/repositorio_visitantes.js",
   "js/dados/trabalhador.js",
   "js/modulos/acesso.js",
+  "js/modulos/anuncio.js",
   "js/modulos/anuncio_config.js",
   "js/modulos/backup.js",
   "js/modulos/backup_servico.js",
@@ -34,10 +36,14 @@ const FICHEIROS = [
   "js/modulos/listas.js",
   "js/modulos/membros.js",
   "js/modulos/pessoas.js",
+  "js/modulos/receber.js",
+  "js/modulos/rececao.js",
   "js/modulos/resumo_backup.js",
+  "js/modulos/tablet_config.js",
   "js/modulos/visitantes.js",
   "js/nucleo/datas.js",
   "js/nucleo/dom.js",
+  "js/nucleo/envelope.js",
   "js/nucleo/foto.js",
   "js/nucleo/rascunho.js",
   "js/nucleo/sessao.js",
@@ -46,11 +52,13 @@ const FICHEIROS = [
   "lib/sqlite3mc/sqlite3.js",
   "lib/sqlite3mc/sqlite3.wasm",
   "manifest.webmanifest",
+  "privacidade.html",
   "sql/base_v1.sql",
   "sql/base_v2.sql",
   "sql/base_v3.sql",
   "sql/base_v4.sql",
   "sql/base_v5.sql",
+  "sql/base_v6.sql",
   "sql/local_v1.sql",
   "sql/local_v2.sql"
 ];

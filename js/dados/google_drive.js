@@ -142,17 +142,17 @@ const impressao = async (bytes) => [...new Uint8Array(await crypto.subtle.digest
   .map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** Envia o ficheiro e só o dá como guardado se o Drive confirmar que chegou igual. */
-export async function enviar(nome, bytes) {
+export async function enviar(nome, bytes, { tipo = 'backup', substituir = null } = {}) {
   const pasta = await pastaDaApp();
-  const inicio = await pedir(`${ENVIO}?uploadType=resumable&fields=id,sha256Checksum`, {
-    method: 'POST',
+  const inicio = await pedir(`${ENVIO}${substituir ? `/${substituir}` : ''}?uploadType=resumable&fields=id,sha256Checksum`, {
+    method: substituir ? 'PATCH' : 'POST',
     bruto: true,
     headers: {
       'Content-Type': 'application/json; charset=UTF-8',
       'X-Upload-Content-Type': 'application/octet-stream',
       'X-Upload-Content-Length': String(bytes.length),
     },
-    body: JSON.stringify({ name: nome, parents: [pasta], appProperties: { gestao: 'backup' } }),
+    body: JSON.stringify(substituir ? { name: nome } : { name: nome, parents: [pasta], appProperties: { gestao: tipo } }),
   });
   const destino = inicio.headers.get('Location');
   if (!destino?.startsWith('https://www.googleapis.com/')) throw new ErroDrive('drive', 'O Google Drive não aceitou o envio.');
@@ -160,18 +160,26 @@ export async function enviar(nome, bytes) {
     method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes,
   }, acesso, 10 * 60_000);
   if (sha256Checksum !== await impressao(bytes)) {
-    await pedir(`${API}/files/${id}`, { method: 'DELETE', bruto: true }).catch(() => {});
+    if (!substituir) await pedir(`${API}/files/${id}`, { method: 'DELETE', bruto: true }).catch(() => {});
     throw new ErroDrive('drive', 'A cópia no Google Drive não chegou igual. Tente de novo.');
   }
   return nome;
 }
 
-/** As cópias mais recentes primeiro. */
-export async function listar() {
-  const { files } = await procurar(
-    "trashed=false and appProperties has { key='gestao' and value='backup' }",
-    'files(id,name,size,createdTime,sha256Checksum)', '&orderBy=createdTime%20desc&pageSize=100');
-  return files.map((f) => ({ id: f.id, nome: f.name, tamanho: Number(f.size), criado: f.createdTime, sha256: f.sha256Checksum }));
+/** Os ficheiros da app de um tipo, do mais recente para o mais antigo. */
+export async function listar(tipo = 'backup') {
+  const todos = [];
+  let pagina = '';
+  do {
+    const r = await procurar(
+      `trashed=false and appProperties has { key='gestao' and value='${tipo}' }`,
+      'nextPageToken,files(id,name,size,createdTime,sha256Checksum)',
+      `&orderBy=createdTime%20desc&pageSize=100${pagina && `&pageToken=${encodeURIComponent(pagina)}`}`);
+    todos.push(...r.files);
+    // Para recuperar um backup, cem cópias chegam.
+    pagina = tipo === 'backup' ? '' : r.nextPageToken ?? '';
+  } while (pagina);
+  return todos.map((f) => ({ id: f.id, nome: f.name, tamanho: Number(f.size), criado: f.createdTime, sha256: f.sha256Checksum }));
 }
 
 export async function descarregar(copia) {

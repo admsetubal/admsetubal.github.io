@@ -1,5 +1,5 @@
 /* Guarda os ficheiros da app para ela abrir sem internet. Não toca nos dados. */
-const VERSAO = '1ffcaedec11b';
+const VERSAO = '86d75fe069c9';
 const FICHEIROS = [
   "./",
   "css/estilo.css",

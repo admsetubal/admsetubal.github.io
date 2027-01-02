@@ -74,7 +74,7 @@ export async function ecraVisitantes(ir) {
     el('span', { class: 'leve' }, [
       v.telefone ? mostrarTelefone(v.telefone) : 'Sem telefone',
       v.tipo === 'igreja' ? v.representante && `representada por ${v.representante}` : `${v.vez}.ª visita em 90 dias`,
-      v.convidado_por && `convite de ${v.convidado_por}`,
+      v.convidado_por && `a convite de ${v.convidado_por}`,
       v.membro_id && 'já é membro',
     ].filter(Boolean).join(', ')),
     el('span', { class: `leve ${entraNoAnuncio(v) ? '' : 'atencao'}` }, entraNoAnuncio(v) ? 'Entra no anúncio.'
